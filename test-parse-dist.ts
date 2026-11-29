@@ -32,8 +32,18 @@ ok('"8x50" → 400 AEC1',
    pb('8x50'), { dist: 400, ints: { AEC1: 400 } })
 
 // Note: ints keys always follow INT_KEYS order (AEC1 before ANC etc.)
-ok('"Anc:\\n16x25 1 vite 1 souple" → 400 AEC1:200 ANC:200',
-   pb('Anc:\n16x25 1 vite 1 souple'), { dist: 400, ints: { AEC1: 200, ANC: 200 } })
+ok('"Anc:\\n16x25 1 vite 1 souple"',
+   pb('Anc:\n16x25 1 vite 1 souple'),               { dist: 400, ints: { AEC1: 200, ANC: 200 } })
+ok('"Anc:\\n16x25 (1 vite 1 souple)"',
+   pb('Anc:\n16x25 (1 vite 1 souple)'),             { dist: 400, ints: { AEC1: 200, ANC: 200 } })
+ok('"Anc:\\n8x50 25 vite 25 souple"',
+   pb('Anc:\n8x50 25 vite 25 souple'),              { dist: 400, ints: { AEC1: 200, ANC: 200 } })
+ok('"Anc:\\n8x50 (25 vite 25 souple)"',
+   pb('Anc:\n8x50 (25 vite 25 souple)'),            { dist: 400, ints: { AEC1: 200, ANC: 200 } })
+ok('"ANC 8x50 25 vite / 25 souple"',
+   pb('ANC 8x50 25 vite / 25 souple'),              { dist: 400, ints: { AEC1: 200, ANC: 200 } })
+ok('"ANC 8x50 25 souple 25 vite"',
+   pb('ANC 8x50 25 souple 25 vite'),                { dist: 400, ints: { AEC1: 200, ANC: 200 } })
 
 ok('"ANC\\n8x50\\n4x25" → 500 ANC:500',
    pb('ANC\n8x50\n4x25'), { dist: 500, ints: { ANC: 500 } })

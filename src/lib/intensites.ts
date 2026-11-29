@@ -109,6 +109,17 @@ function _buildRestRe(): RegExp {
 const _REST_STRIP_RE  = _buildRestRe()
 const _TIME_STRIP_RE  = new RegExp(_TIME_SRC, 'gi')
 
+// Split-annotation strip: "25 vite 25 souple", "1 rapide / 1 easy", etc.
+// Strips paired num+qualifier patterns that describe sub-splits, not additional distances.
+// Only strips PAIRS (num word … num word); a lone "50 vite" is left untouched.
+const _SPLIT_HW = 'vite|rapide|fort|sprint|intense|max'
+const _SPLIT_EW = 'souple|spl|easy|facile|tranquille|trql|tranq|cool|recup(?:eration)?'
+const _SPLIT_HEW = `(?:${_SPLIT_HW}|${_SPLIT_EW})`
+const _SPLIT_RE = new RegExp(
+  `\\d+\\s*(?:${_SPLIT_HEW})(?:\\s*[+/,]\\s*|\\s+)\\d+\\s*(?:${_SPLIT_HEW})`,
+  'gi'
+)
+
 /**
  * Parses total swim distance from a line description.
  * Never counts time/rest annotations as distances.
@@ -138,6 +149,10 @@ export function parseDistFromDesc(desc: string): number {
   // 3. Strip velocity/pace annotations (départ → depart after NFD normalisation)
   s = s.replace(/\b(?:vitesse|allure|all|vit|depart|dep)\s*\d+(?:\s*[+\-]\s*\d+)?/gi, '')
   s = s.replace(/(?:^|\s)[vV]\s*\d+(?:\s*[+\-]\s*\d+)?/g, ' ')
+
+  // 3b. Strip split-annotation pairs e.g. "25 vite 25 souple", "1 rapide / 1 easy"
+  //     (describe how to perform existing distances; only stripped when paired)
+  s = s.replace(_SPLIT_RE, ' ')
 
   // 4. Strip any remaining standalone time tokens
   s = s.replace(_TIME_STRIP_RE, ' ')

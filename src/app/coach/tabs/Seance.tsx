@@ -441,7 +441,14 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef }: Se
   }
 
   function openEdit(s: SeanceSession) {
-    setEditing({ ...s })
+    // Recompute dist + intensities for rows without manual overrides,
+    // so opening an old session always reflects the current parsing logic.
+    const rows = s.rows.map(r => {
+      if (r.manualInt !== null) return r
+      const { dist, ints } = parseBlock(r.desc, { labels: intSettings.labels })
+      return { ...r, dist, AEC1: ints.AEC1, AEC2: ints.AEC2, AEC3: ints.AEC3, ANC: ints.ANC, ANP: ints.ANP, AEP: ints.AEP }
+    })
+    setEditing({ ...s, rows })
     setReadonly(false)
     setIsDirty(false)
     setView('edit')
