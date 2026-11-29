@@ -41,11 +41,11 @@ const DEFAULT_INT: IntKey = 'AEC1'
 export const REST_WORDS = [
   // FR
   'récup', 'récupération', 'recup', 'recuperation', 'rec', 'r',
-  'repos', 'pause', 'départ', 'depart', 'dep', 'sur',
+  'repos', 'pause', 'départ', 'depart', 'dpt', 'dep', 'sur',
   'toutes les', 'ttes les', 'intervalle',
   // EN
   'rest', 'recovery', 'rst', 'break', 'interval', 'on', 'every',
-  'send off', 'sendoff', '@',
+  'send off', 'sendoff', 'start', '@',
   // ES
   'descanso', 'desc', 'recuperación', 'recuperacion', 'pausa',
   'salida', 'sal', 'cada', 'intervalo', 'en',
@@ -87,7 +87,7 @@ const _LONG_REST = [
   'descanso', 'recup', 'repos', 'pause', 'depart', 'break',
   'riposo', 'salida', 'recupero', 'abgang', 'saida',
   'every', 'ogni', 'alle', 'cada',
-  'rest', 'desc', 'dep', 'rst', 'rec', 'sal', 'pausa',
+  'start', 'rest', 'desc', 'dep', 'dpt', 'rst', 'rec', 'sal', 'pausa',
   '@',
 ]
 // Short ambiguous — only strip when immediately followed by a number or time
