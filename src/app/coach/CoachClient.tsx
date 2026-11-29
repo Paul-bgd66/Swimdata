@@ -14,6 +14,7 @@ import Nageurs     from './tabs/Nageurs'
 import Perfs       from './tabs/Perfs'
 import Poids       from './tabs/Poids'
 import Planning    from './tabs/Planning'
+import Seance      from './tabs/Seance'
 import GroupeSelect from './GroupeSelect'
 import SubGroupeFilter from './components/SubGroupeFilter'
 
@@ -81,6 +82,7 @@ export default function CoachClient() {
   const [lang,            setLangState]       = useState('fr')
   const [coachMode,       setCoachMode]       = useState<'club' | 'indiv'>('club')
   const [toast,           setToast]           = useState('')
+  const [seanceInit,      setSeanceInit]      = useState<{ date: string; pool: string } | null>(null)
   const [groupes,         setGroupes]         = useState<Groupe[]>([])
   const [groupeActifState, setGroupeActifState] = useState<Groupe | null>(null)
   const [sousGroupeActif, setSousGroupeActif] = useState<Groupe | null>(null)
@@ -311,7 +313,12 @@ export default function CoachClient() {
                   {activeTabDef ? t(activeTabDef.labelKey, lang) : ''}
                 </div>
                 <SubGroupeFilter />
-                {activeTab === 'swimmers' ? (
+                {activeTab === 'seance' ? (
+                  <Seance
+                    initSeance={seanceInit}
+                    onInitConsumed={() => setSeanceInit(null)}
+                  />
+                ) : activeTab === 'swimmers' ? (
                   <Nageurs />
                 ) : activeTab === 'coachs' ? (
                   <Coachs />
@@ -320,7 +327,12 @@ export default function CoachClient() {
                 ) : activeTab === 'poids' ? (
                   <Poids />
                 ) : activeTab === 'planning' ? (
-                  <Planning />
+                  <Planning
+                    onOpenSeance={(date, pool) => {
+                      setSeanceInit({ date, pool })
+                      setActiveTab('seance')
+                    }}
+                  />
                 ) : (
                   <div className={styles.placeholder}>
                     {t('not.migrated', lang)}

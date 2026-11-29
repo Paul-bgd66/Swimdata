@@ -1,0 +1,499 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+}
+
+.muted { color: var(--muted); font-style: italic; font-size: .9rem; }
+
+/* ── List ─────────────────────────────────────────────────────────────────── */
+
+.listHeader {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.newBtn {
+  padding: .5rem 1.1rem;
+  border: none;
+  border-radius: 8px;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+  font-size: .9rem;
+}
+
+.sessionList {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+}
+
+.sessionCard {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: .85rem 1rem;
+  cursor: pointer;
+  transition: box-shadow .15s;
+}
+.sessionCard:hover { box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+
+.cardTop {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  flex-wrap: wrap;
+  margin-bottom: .3rem;
+}
+
+.cardDate { font-size: .85rem; color: var(--muted); }
+.cardPool {
+  font-size: .75rem;
+  background: var(--border);
+  color: var(--muted);
+  padding: .15rem .45rem;
+  border-radius: 4px;
+}
+.cardTheme {
+  font-size: .75rem;
+  color: var(--c1);
+  background: color-mix(in srgb, var(--c1) 10%, transparent);
+  padding: .15rem .45rem;
+  border-radius: 4px;
+}
+
+.cardName {
+  font-size: .95rem;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: .2rem;
+}
+
+.cardMeta { font-size: .82rem; color: var(--muted); }
+
+/* ── Editor nav ───────────────────────────────────────────────────────────── */
+
+.editorNav {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  padding-bottom: .6rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.backBtn {
+  background: none;
+  border: none;
+  color: var(--c1);
+  cursor: pointer;
+  font-size: .9rem;
+  padding: 0;
+}
+
+.editorTitle {
+  flex: 1;
+  font-weight: 600;
+  font-size: 1rem;
+  color: var(--text);
+}
+
+.saveTopBtn {
+  padding: .4rem .9rem;
+  border: none;
+  border-radius: 7px;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+  font-size: .88rem;
+}
+.saveTopBtn:disabled { opacity: .6; cursor: default; }
+
+/* ── Editor header fields ─────────────────────────────────────────────────── */
+
+.editorFields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: .2rem;
+  min-width: 140px;
+}
+.field > span {
+  font-size: .78rem;
+  color: var(--muted);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: .02em;
+}
+.field input, .field select {
+  padding: .4rem .6rem;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--card);
+  color: var(--text);
+  font-size: .9rem;
+}
+.field input:focus, .field select:focus { outline: 2px solid var(--c1); outline-offset: 1px; }
+
+.fieldWide { min-width: 220px; flex: 1; }
+
+.fieldVal { font-size: .92rem; color: var(--text); padding: .4rem 0; }
+
+/* ── Rows table ───────────────────────────────────────────────────────────── */
+
+.tableWrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.rowsTable {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 680px;
+}
+
+.rowsTable th {
+  padding: .4rem .55rem;
+  font-size: .78rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: .02em;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.thNum  { width: 36px; text-align: center; }
+.thDesc { min-width: 220px; }
+.thDist { width: 80px; white-space: nowrap; }
+.thInt  { width: 60px; text-align: center; }
+.thAct  { width: 80px; }
+
+.row { border-bottom: 1px solid var(--border); }
+.row:last-of-type { border-bottom: none; }
+
+.rowNum {
+  text-align: center;
+  font-size: .82rem;
+  color: var(--muted);
+  vertical-align: top;
+  padding: .6rem .3rem;
+}
+
+.rowDesc {
+  vertical-align: top;
+  padding: .4rem .55rem;
+}
+
+.descText { font-size: .9rem; color: var(--text); display: block; padding: .2rem 0; }
+
+.descInput {
+  width: 100%;
+  padding: .35rem .5rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: .9rem;
+  resize: vertical;
+  font-family: inherit;
+  min-height: 52px;
+  box-sizing: border-box;
+}
+.descInput:focus { outline: 2px solid var(--c1); outline-offset: 1px; }
+
+.tagRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem;
+  margin-top: .35rem;
+}
+
+.tagChip {
+  padding: .15rem .5rem;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: .75rem;
+  cursor: pointer;
+}
+.tagChip:disabled { cursor: default; }
+.tagActive {
+  background: color-mix(in srgb, var(--c1) 12%, transparent);
+  border-color: var(--c1);
+  color: var(--c1);
+  font-weight: 600;
+}
+
+.rowDist {
+  vertical-align: top;
+  padding: .6rem .55rem;
+  font-size: .88rem;
+  color: var(--text);
+  white-space: nowrap;
+}
+.manual { color: var(--c1); font-weight: 600; }
+
+.rowInt {
+  text-align: center;
+  vertical-align: top;
+  padding: .55rem .2rem;
+}
+
+.intVal {
+  display: inline-block;
+  padding: .15rem .35rem;
+  border-radius: 5px;
+  font-size: .78rem;
+  font-weight: 600;
+}
+
+.rowActions {
+  vertical-align: top;
+  padding: .4rem .4rem;
+  white-space: nowrap;
+}
+
+.actBtn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: .88rem;
+  padding: .2rem .3rem;
+  border-radius: 4px;
+  line-height: 1;
+}
+.actBtn:hover { background: var(--border); color: var(--text); }
+.actDel:hover { color: var(--rouge); }
+
+.addRowBtn {
+  display: block;
+  width: 100%;
+  padding: .6rem;
+  background: none;
+  border: none;
+  border-top: 1px dashed var(--border);
+  color: var(--muted);
+  font-size: .88rem;
+  cursor: pointer;
+  text-align: center;
+}
+.addRowBtn:hover { background: var(--bg); color: var(--text); }
+
+/* ── Expand row ───────────────────────────────────────────────────────────── */
+
+.expandRow td { padding: 0; }
+
+.expandCell { padding: .5rem .75rem !important; background: var(--bg); border-top: 1px solid var(--border); }
+
+.expandPanel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  align-items: flex-end;
+}
+
+.expandField {
+  display: flex;
+  flex-direction: column;
+  gap: .15rem;
+  min-width: 72px;
+}
+.expandField label {
+  font-size: .75rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.expandField input {
+  padding: .3rem .45rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--text);
+  font-size: .88rem;
+  width: 70px;
+}
+.expandField input:focus { outline: 2px solid var(--c1); outline-offset: 1px; }
+
+.expandActions { display: flex; gap: .4rem; align-items: flex-end; padding-bottom: 1px; }
+
+.btnSmPrimary {
+  padding: .3rem .7rem;
+  border: none;
+  border-radius: 6px;
+  background: var(--c1);
+  color: #fff;
+  font-size: .82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btnSmOutline {
+  padding: .3rem .7rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font-size: .82rem;
+  cursor: pointer;
+}
+.btnSmOutline:hover { background: var(--bg); color: var(--text); }
+
+/* ── Volume bar ───────────────────────────────────────────────────────────── */
+
+.volumeBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  padding: .7rem 1rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.volLabel { font-size: .8rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+
+.volTotal { font-size: 1.1rem; font-weight: 700; color: var(--text); margin-right: .25rem; }
+
+.intBadge {
+  font-size: .78rem;
+  font-weight: 600;
+  padding: .2rem .5rem;
+  border-radius: 5px;
+}
+
+/* ── Notes ────────────────────────────────────────────────────────────────── */
+
+.notesField {
+  display: flex;
+  flex-direction: column;
+  gap: .2rem;
+}
+.notesField > span {
+  font-size: .78rem;
+  color: var(--muted);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: .02em;
+}
+.notesVal {
+  font-size: .92rem;
+  color: var(--text);
+  padding: .4rem 0;
+  white-space: pre-wrap;
+}
+.notesInput {
+  padding: .5rem .7rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  font-size: .9rem;
+  font-family: inherit;
+  resize: vertical;
+}
+.notesInput:focus { outline: 2px solid var(--c1); outline-offset: 1px; }
+
+/* ── Footer actions ───────────────────────────────────────────────────────── */
+
+.footerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  padding-top: .25rem;
+}
+
+.btnPrimary {
+  padding: .55rem 1.1rem;
+  border: none;
+  border-radius: 8px;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+  font-size: .9rem;
+}
+.btnPrimary:disabled { opacity: .6; cursor: default; }
+
+.btnOutline {
+  padding: .5rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  font-weight: 500;
+  cursor: pointer;
+  font-size: .9rem;
+}
+.btnOutline:hover { background: var(--bg); }
+
+.btnDanger {
+  padding: .5rem 1rem;
+  border: none;
+  border-radius: 8px;
+  background: var(--rouge);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+  font-size: .9rem;
+  margin-left: auto;
+}
+
+/* ── Overlay / Modal ──────────────────────────────────────────────────────── */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 200;
+  padding: 1rem;
+}
+
+.modal {
+  background: var(--card);
+  border-radius: 14px;
+  padding: 1.5rem;
+  width: 100%;
+  max-width: 400px;
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+  box-shadow: 0 8px 32px rgba(0,0,0,.18);
+}
+
+.modalTitle {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text);
+  margin: 0;
+}
+.modalMsg { font-size: .95rem; color: var(--text); margin: 0; }
+
+.modalActions { display: flex; gap: .5rem; flex-wrap: wrap; }
+
+.emailPreview {
+  font-size: .82rem;
+  font-family: ui-monospace, monospace;
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: .5rem .6rem;
+  resize: vertical;
+  width: 100%;
+  box-sizing: border-box;
+}

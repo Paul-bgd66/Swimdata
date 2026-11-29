@@ -10,6 +10,13 @@
   --rouge:  #EF4444;
   --orange: #F59E0B;
   --vert:   #22C55E;
+  /* intensités natation */
+  --int-aec1: #2176e8;
+  --int-aec2: #22c55e;
+  --int-aec3: #e6aa00;
+  --int-anc:  #ef4444;
+  --int-anp:  #a855f7;
+  --int-aep:  #f97316;
 }
 
 [data-theme="dark"] {

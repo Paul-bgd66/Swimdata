@@ -103,6 +103,39 @@ export interface SessionEntry {
   [key: string]:   unknown
 }
 
+// ── Séance types ─────────────────────────────────────────────────────────────
+
+export type IntKey = 'AEC1' | 'AEC2' | 'AEC3' | 'ANC' | 'ANP' | 'AEP'
+
+export interface SeanceRow {
+  id:         string
+  desc:       string
+  dist:       number
+  manualDist: number | null
+  manualInt:  Partial<Record<IntKey, number>> | null
+  AEC1:       number
+  AEC2:       number
+  AEC3:       number
+  ANC:        number
+  ANP:        number
+  AEP:        number
+  tags:       string[]
+}
+
+export interface SeanceSession {
+  id:       string
+  groupeId: string | null
+  name:     string
+  date:     string
+  pool:     string
+  unit:     'm' | 'yards'
+  theme:    string
+  rows:     SeanceRow[]
+  volume:   number
+  notes:    string
+  savedAt?: string
+}
+
 export interface SwimmerMeta {
   role?: string
   clubId?: string

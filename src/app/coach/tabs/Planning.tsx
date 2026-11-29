@@ -141,7 +141,15 @@ function SlotCell({ slot, label, slotIdx, weekId, day, onOpen }: SlotCellProps) 
 
 // ── Main component ────────────────────────────────────────────────────────────
 
-export default function Planning() {
+const DAY_OFFSET: Record<string, number> = {
+  lundi: 0, mardi: 1, mercredi: 2, jeudi: 3, vendredi: 4, samedi: 5, dimanche: 6,
+}
+
+interface PlanningProps {
+  onOpenSeance?: (date: string, pool: string) => void
+}
+
+export default function Planning({ onOpenSeance }: PlanningProps) {
   const { club, coach, colors, showToast } = useCoach()
 
   const [weeks,   setWeeks]   = useState<PlanWeek[]>([])
@@ -437,6 +445,22 @@ export default function Planning() {
               </>
             )}
 
+            {onOpenSeance && (seType === 'NAT' || seType === 'NATMUSC') && slotMod && (() => {
+              const week = weeks.find(w => w.id === slotMod.weekId)
+              if (!week) return null
+              const d = new Date(week.startDate + 'T12:00:00')
+              d.setDate(d.getDate() + (DAY_OFFSET[slotMod.day] ?? 0))
+              const slotDateStr = localDateStr(d)
+              return (
+                <button
+                  className={styles.cancelBtn}
+                  onClick={() => { setSlotMod(null); onOpenSeance(slotDateStr, sePool) }}
+                  style={{ color: colors.c1, borderColor: colors.c1 }}
+                >
+                  → Ouvrir dans Séance
+                </button>
+              )
+            })()}
             <div className={styles.modalBtns}>
               {slotMod.existing && (
                 <button className={styles.deleteSlotBtn} onClick={handleDeleteSlot}>
