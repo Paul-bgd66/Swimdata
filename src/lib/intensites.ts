@@ -56,3 +56,43 @@ export function autoInts(desc: string, dist: number): Partial<Record<IntKey, num
   const share = Math.round(dist / found.length)
   return Object.fromEntries(found.map(k => [k, share]))
 }
+
+export interface IntSettings {
+  labels: Record<IntKey, string>
+  keys:   IntKey[]
+}
+
+/**
+ * Reads custom int labels + active key order from localStorage (old-version
+ * keys: c66_intnames_{userKey} and c66_intsettings_{userKey}).
+ * Falls back to defaults when nothing is stored.
+ */
+export function loadIntSettings(clubId: string, coachId: string): IntSettings {
+  if (typeof localStorage === 'undefined') {
+    return { labels: { ...INT_LABELS }, keys: [...INT_KEYS] }
+  }
+  const userKey = `c66_coach_${clubId}_${coachId}`
+
+  let labels: Record<IntKey, string> = { ...INT_LABELS }
+  try {
+    const raw = localStorage.getItem(`c66_intnames_${userKey}`)
+    if (raw) {
+      const saved = JSON.parse(raw) as Partial<Record<string, string>>
+      INT_KEYS.forEach(k => { if (saved[k]) labels[k] = saved[k]! })
+    }
+  } catch { /* ignore */ }
+
+  let keys: IntKey[] = [...INT_KEYS]
+  try {
+    const raw = localStorage.getItem(`c66_intsettings_${userKey}`)
+    if (raw) {
+      const saved = JSON.parse(raw) as { list?: string[] }
+      const valid = (saved.list ?? []).filter(
+        (k): k is IntKey => (INT_KEYS as readonly string[]).includes(k)
+      )
+      if (valid.length > 0) keys = valid
+    }
+  } catch { /* ignore */ }
+
+  return { labels, keys }
+}

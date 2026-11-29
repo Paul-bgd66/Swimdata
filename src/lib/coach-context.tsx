@@ -35,6 +35,7 @@ export interface CoachContextValue {
   updateNageur:          (id: string, updates: Partial<Pick<Nageur, 'prenom' | 'nom'>>) => void
   removeNageur:          (id: string) => void
   addNageur:             (n: Nageur) => void
+  updateClub:            (patch: Partial<Club>) => void
 }
 
 export const CoachContext = createContext<CoachContextValue | null>(null)

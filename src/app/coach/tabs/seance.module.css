@@ -142,6 +142,26 @@
 
 .fieldWide { min-width: 220px; flex: 1; }
 
+.themeRow {
+  display: flex;
+  gap: .4rem;
+  align-items: center;
+}
+.themeRow input { flex: 1; }
+
+.addThemeBtn {
+  white-space: nowrap;
+  padding: .35rem .7rem;
+  border: 1px solid var(--c1);
+  border-radius: 7px;
+  background: none;
+  color: var(--c1);
+  font-size: .82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.addThemeBtn:hover { background: color-mix(in srgb, var(--c1) 10%, transparent); }
+
 .fieldVal { font-size: .92rem; color: var(--text); padding: .4rem 0; }
 
 /* ── Rows table ───────────────────────────────────────────────────────────── */

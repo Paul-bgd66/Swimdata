@@ -211,6 +211,10 @@ export default function CoachClient() {
     setNageurs(prev => [...prev, n])
   }, [])
 
+  const updateClub = useCallback((patch: Partial<Club>) => {
+    setClub(prev => prev ? { ...prev, ...patch } : prev)
+  }, [])
+
   const showToast = useCallback((msg: string) => {
     setToast(msg)
     if (toastTimer.current) clearTimeout(toastTimer.current)
@@ -245,11 +249,11 @@ export default function CoachClient() {
     setCoachMode, setLang, showToast,
     groupes, groupeActif: groupeActifState, sousGroupes, sousGroupeActif, nageursFiltres,
     setGroupeActif, setSousGroupeActif, showGroupeSelect, updateGroupes, updateNageurGroupeId,
-    updateNageur, removeNageur, addNageur,
+    updateNageur, removeNageur, addNageur, updateClub,
   }), [club, coach, nageurs, colors, theme, lang, coachMode, showToast, // eslint-disable-line react-hooks/exhaustive-deps
       groupes, groupeActifState, sousGroupes, sousGroupeActif, nageursFiltres,
       setGroupeActif, showGroupeSelect, updateGroupes, updateNageurGroupeId,
-      updateNageur, removeNageur, addNageur])
+      updateNageur, removeNageur, addNageur, updateClub])
 
   if (status === 'loading') {
     return <div className={styles.loadingScreen}>SWIMDATA…</div>

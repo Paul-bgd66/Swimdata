@@ -1,3 +1,6 @@
+import type { IntKey } from './intensites'
+export type { IntKey }
+
 // ── Coach-side types ──────────────────────────────────────────────────────
 
 export interface Club {
@@ -8,6 +11,7 @@ export interface Club {
   color2?: string
   theme?: string
   email?: string
+  session_themes?: string[]
 }
 
 export interface Coach {
@@ -104,8 +108,6 @@ export interface SessionEntry {
 }
 
 // ── Séance types ─────────────────────────────────────────────────────────────
-
-export type IntKey = 'AEC1' | 'AEC2' | 'AEC3' | 'ANC' | 'ANP' | 'AEP'
 
 export interface SeanceRow {
   id:         string

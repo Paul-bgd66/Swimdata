@@ -2,8 +2,11 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useCoach } from '@/lib/coach-context'
-import { INT_KEYS, INT_LABELS, INT_COLORS, INT_BG, parseRowDist, autoInts } from '@/lib/intensites'
-import type { IntKey } from '@/lib/intensites'
+import {
+  INT_KEYS, INT_LABELS, INT_COLORS, INT_BG,
+  parseRowDist, autoInts, loadIntSettings,
+} from '@/lib/intensites'
+import type { IntKey, IntSettings } from '@/lib/intensites'
 import { todayLocal, formatFr } from '@/lib/dates'
 import { fmtDist } from '@/lib/helpers'
 import styles from './seance.module.css'
@@ -41,11 +44,6 @@ const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36)
 
 const POOLS = ['50m', '25m']
 
-const SESSION_THEMES = [
-  'Endurance / Fond', 'Vitesse / Sprints', 'Technique', 'Puissance',
-  'Récupération active', 'Pré-compétition', 'Compétition', 'Test / Évaluation', 'Mixte',
-]
-
 function newRow(): SeanceRow {
   return { id: uid(), desc: '', dist: 0, manualDist: null, manualInt: null, AEC1: 0, AEC2: 0, AEC3: 0, ANC: 0, ANP: 0, AEP: 0, tags: [] }
 }
@@ -65,8 +63,7 @@ function normalizeRow(r: unknown): SeanceRow {
     dist,
     manualDist: typeof o.manualDist === 'number' ? o.manualDist : null,
     manualInt:  o.manualInt && typeof o.manualInt === 'object'
-      ? o.manualInt as Partial<Record<IntKey, number>>
-      : null,
+      ? o.manualInt as Partial<Record<IntKey, number>> : null,
     AEC1: Number(o.AEC1 ?? 0), AEC2: Number(o.AEC2 ?? 0), AEC3: Number(o.AEC3 ?? 0),
     ANC:  Number(o.ANC  ?? 0), ANP:  Number(o.ANP  ?? 0), AEP:  Number(o.AEP  ?? 0),
     tags: Array.isArray(o.tags) ? (o.tags as string[]) : [],
@@ -91,7 +88,9 @@ function normalizeSession(raw: Record<string, unknown>): SeanceSession {
 
 function effectiveDist(row: SeanceRow): number { return row.manualDist ?? row.dist }
 
-function effectiveInt(row: SeanceRow, k: IntKey): number { return row.manualInt?.[k] ?? row[k] }
+function effectiveInt(row: SeanceRow, k: IntKey): number {
+  return row.manualInt?.[k] ?? (row as unknown as Record<IntKey, number>)[k]
+}
 
 function sessionVolume(rows: SeanceRow[]): number {
   return rows.reduce((s, r) => s + effectiveDist(r), 0)
@@ -101,12 +100,13 @@ function escHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }
 
-function generatePrintHTML(session: SeanceSession, groupeNom: string): string {
+function generatePrintHTML(session: SeanceSession, groupeNom: string, intSettings: IntSettings): string {
+  const { keys, labels } = intSettings
   const rows = session.rows.map((r, i) => {
     const d    = effectiveDist(r)
-    const ints = INT_KEYS
+    const ints = keys
       .filter(k => effectiveInt(r, k) > 0)
-      .map(k => `${INT_LABELS[k]}: ${effectiveInt(r, k)} m`)
+      .map(k => `${labels[k]}: ${effectiveInt(r, k)} m`)
       .join(', ')
     return `<tr>
       <td>${i + 1}</td>
@@ -117,8 +117,8 @@ function generatePrintHTML(session: SeanceSession, groupeNom: string): string {
     </tr>`
   }).join('\n')
   const total = sessionVolume(session.rows)
-  const byInt = INT_KEYS
-    .map(k => { const v = session.rows.reduce((s, r) => s + effectiveInt(r, k), 0); return v > 0 ? `${INT_LABELS[k]} : ${fmtDist(v)}` : '' })
+  const byInt = keys
+    .map(k => { const v = session.rows.reduce((s, r) => s + effectiveInt(r, k), 0); return v > 0 ? `${labels[k]} : ${fmtDist(v)}` : '' })
     .filter(Boolean).join(' · ')
   return `<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8">
 <title>${escHtml(session.name || 'Séance')}</title>
@@ -152,6 +152,8 @@ ${session.notes ? `<p class="notes">Notes : ${escHtml(session.notes)}</p>` : ''}
 interface RowEditorProps {
   row:         SeanceRow
   num:         number
+  intKeys:     IntKey[]
+  intLabels:   Record<IntKey, string>
   sousGroupes: { id: string; nom: string }[]
   readonly:    boolean
   onDesc:      (desc: string) => void
@@ -161,10 +163,10 @@ interface RowEditorProps {
   onTagToggle: (tag: string) => void
 }
 
-function RowEditor({ row, num, sousGroupes, readonly, onDesc, onManual, onReset, onDelete, onTagToggle }: RowEditorProps) {
-  const [expanded,   setExpanded]   = useState(false)
-  const [localDist,  setLocalDist]  = useState('')
-  const [localInts,  setLocalInts]  = useState<Record<IntKey, string>>(
+function RowEditor({ row, num, intKeys, intLabels, sousGroupes, readonly, onDesc, onManual, onReset, onDelete, onTagToggle }: RowEditorProps) {
+  const [expanded,  setExpanded]  = useState(false)
+  const [localDist, setLocalDist] = useState('')
+  const [localInts, setLocalInts] = useState<Record<IntKey, string>>(
     () => Object.fromEntries(INT_KEYS.map(k => [k, ''])) as Record<IntKey, string>
   )
 
@@ -222,7 +224,7 @@ function RowEditor({ row, num, sousGroupes, readonly, onDesc, onManual, onReset,
         <td className={`${styles.rowDist} ${row.manualDist !== null ? styles.manual : ''}`}>
           {dist ? fmtDist(dist) : <span className={styles.muted}>—</span>}
         </td>
-        {INT_KEYS.map(k => {
+        {intKeys.map(k => {
           const v = effectiveInt(row, k)
           return (
             <td key={k} className={styles.rowInt}>
@@ -249,7 +251,7 @@ function RowEditor({ row, num, sousGroupes, readonly, onDesc, onManual, onReset,
       {expanded && (
         <tr className={styles.expandRow}>
           <td />
-          <td colSpan={INT_KEYS.length + 3} className={styles.expandCell}>
+          <td colSpan={intKeys.length + 3} className={styles.expandCell}>
             <div className={styles.expandPanel}>
               <div className={styles.expandField}>
                 <label>Dist. totale (m)</label>
@@ -259,10 +261,10 @@ function RowEditor({ row, num, sousGroupes, readonly, onDesc, onManual, onReset,
               </div>
               {INT_KEYS.map(k => (
                 <div key={k} className={styles.expandField}>
-                  <label style={{ color: INT_COLORS[k] }}>{INT_LABELS[k]}</label>
+                  <label style={{ color: INT_COLORS[k] }}>{intLabels[k]}</label>
                   <input type="number" min={0} value={localInts[k]}
                     onChange={e => setLocalInts(prev => ({ ...prev, [k]: e.target.value }))}
-                    placeholder={String(row[k] || 0)} />
+                    placeholder={String((row as unknown as Record<IntKey,number>)[k] || 0)} />
                 </div>
               ))}
               <div className={styles.expandActions}>
@@ -285,7 +287,7 @@ interface SeanceProps {
 }
 
 export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
-  const { club, coach, groupeActif, sousGroupes, colors, showToast } = useCoach()
+  const { club, coach, groupeActif, sousGroupes, colors, showToast, updateClub } = useCoach()
 
   const [sessions, setSessions] = useState<SeanceSession[]>([])
   const [loading,  setLoading]  = useState(true)
@@ -296,6 +298,15 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
   const [confirm,  setConfirm]  = useState<{ msg: string; onOk: () => void } | null>(null)
   const [emailMod, setEmailMod] = useState(false)
   const [emailTo,  setEmailTo]  = useState('')
+
+  // Int settings from localStorage (old-version coach customisations)
+  const intSettings = useMemo<IntSettings>(() => {
+    if (!club || !coach) return { labels: { ...INT_LABELS }, keys: [...INT_KEYS] }
+    return loadIntSettings(club.id, coach.id)
+  }, [club?.id, coach?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Club session themes (from DB)
+  const clubThemes: string[] = club?.session_themes ?? []
 
   // ── Load ───────────────────────────────────────────────────────────────────
 
@@ -357,7 +368,6 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
     const ints = autoInts(desc, dist)
     const row  = editing?.rows.find(r => r.id === rowId)
     if (!row) return
-    // Only update auto int values if no manual override
     if (!row.manualInt) {
       updateRow(rowId, { desc, dist, AEC1: ints.AEC1 ?? 0, AEC2: ints.AEC2 ?? 0, AEC3: ints.AEC3 ?? 0, ANC: ints.ANC ?? 0, ANP: ints.ANP ?? 0, AEP: ints.AEP ?? 0 })
     } else {
@@ -388,7 +398,7 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
     updateRow(rowId, { tags })
   }
 
-  // ── Save ───────────────────────────────────────────────────────────────────
+  // ── Save session ───────────────────────────────────────────────────────────
 
   async function handleSave() {
     if (!editing || !club || !coach) return
@@ -442,22 +452,34 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
 
   function handleDuplicate() {
     if (!editing) return
-    const copy: SeanceSession = {
-      ...editing,
-      id:      uid(),
-      name:    editing.name ? editing.name + ' (copie)' : '',
-      savedAt: undefined,
-    }
-    setEditing(copy)
+    setEditing({ ...editing, id: uid(), name: editing.name ? editing.name + ' (copie)' : '', savedAt: undefined })
     setReadonly(false)
     showToast('Séance dupliquée — enregistrez pour sauvegarder.')
+  }
+
+  // ── Save theme to club ─────────────────────────────────────────────────────
+
+  async function saveThemeToClub(theme: string) {
+    if (!club || !theme.trim()) return
+    const newThemes = [...clubThemes, theme.trim()]
+    try {
+      await fetch('/api/clubs', {
+        method:  'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ id: club.id, session_themes: newThemes }),
+      })
+      updateClub({ session_themes: newThemes })
+      showToast(`Thème "${theme.trim()}" enregistré ✓`)
+    } catch {
+      showToast('Erreur d\'enregistrement du thème')
+    }
   }
 
   // ── Print ──────────────────────────────────────────────────────────────────
 
   function handlePrint() {
     if (!editing) return
-    const html = generatePrintHTML(editing, groupeActif?.nom ?? '')
+    const html = generatePrintHTML(editing, groupeActif?.nom ?? '', intSettings)
     const w    = window.open('', '_blank')
     if (!w) { showToast('Autorisez les popups pour imprimer.'); return }
     w.document.write(html)
@@ -470,21 +492,22 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
 
   const emailText = useMemo(() => {
     if (!editing) return ''
+    const { keys, labels } = intSettings
     return [
       `Séance du ${formatFr(editing.date)} — ${editing.pool}`,
       editing.theme ? `Thème : ${editing.theme}` : '',
       '',
       ...editing.rows.map((r, i) => {
         const d    = effectiveDist(r)
-        const ints = INT_KEYS.filter(k => effectiveInt(r, k) > 0)
-          .map(k => `${INT_LABELS[k]}=${effectiveInt(r, k)} m`).join(' ')
+        const ints = keys.filter(k => effectiveInt(r, k) > 0)
+          .map(k => `${labels[k]}=${effectiveInt(r, k)} m`).join(' ')
         return `${i + 1}. ${r.desc}${d ? ` (${fmtDist(d)})` : ''}${ints ? `  [${ints}]` : ''}${r.tags.length ? ` #${r.tags.join(' #')}` : ''}`
       }),
       '',
       `Volume total : ${fmtDist(sessionVolume(editing.rows))}`,
       editing.notes ? `\nNotes : ${editing.notes}` : '',
-    ].filter(l => l !== null).join('\n')
-  }, [editing])
+    ].filter(Boolean).join('\n')
+  }, [editing, intSettings])
 
   async function handleSendEmail() {
     if (!editing) return
@@ -512,12 +535,12 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
 
   const intTotals = useMemo<Partial<Record<IntKey, number>>>(() => {
     if (!editing) return {}
-    return INT_KEYS.reduce((acc, k) => {
+    return intSettings.keys.reduce((acc, k) => {
       const v = editing.rows.reduce((s, r) => s + effectiveInt(r, k), 0)
       if (v > 0) acc[k] = v
       return acc
     }, {} as Partial<Record<IntKey, number>>)
-  }, [editing])
+  }, [editing, intSettings])
 
   const isSaved = !!editing && sessions.some(s => s.id === editing.id)
 
@@ -528,12 +551,7 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
   if (view === 'list') return (
     <div className={styles.root}>
       <div className={styles.listHeader}>
-        <button
-          className={styles.newBtn}
-          style={{ background: colors.c1 }}
-          onClick={() => openNew()}
-          type="button"
-        >
+        <button className={styles.newBtn} style={{ background: colors.c1 }} onClick={() => openNew()} type="button">
           + Nouvelle séance
         </button>
       </div>
@@ -564,6 +582,8 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
   // ── Render: editor ─────────────────────────────────────────────────────────
 
   if (!editing) return null
+
+  const themeIsNew = editing.theme.trim() !== '' && !clubThemes.includes(editing.theme.trim())
 
   return (
     <div className={styles.root}>
@@ -616,23 +636,29 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
               </select>
           }
         </label>
-        <label className={`${styles.field} ${styles.fieldWide}`}>
+        <div className={`${styles.field} ${styles.fieldWide}`}>
           <span>Thème</span>
-          {readonly
-            ? <span className={styles.fieldVal}>{editing.theme || '—'}</span>
-            : <>
-                <input
-                  list="seance-themes"
-                  value={editing.theme}
-                  onChange={e => patchSession({ theme: e.target.value })}
-                  placeholder="Choisir ou saisir un thème…"
-                />
-                <datalist id="seance-themes">
-                  {SESSION_THEMES.map(t => <option key={t} value={t} />)}
-                </datalist>
-              </>
-          }
-        </label>
+          {readonly ? (
+            <span className={styles.fieldVal}>{editing.theme || '—'}</span>
+          ) : (
+            <div className={styles.themeRow}>
+              <input
+                list="seance-themes"
+                value={editing.theme}
+                onChange={e => patchSession({ theme: e.target.value })}
+                placeholder={clubThemes.length ? 'Choisir un thème…' : 'Aucun thème enregistré — saisissez-en un'}
+              />
+              <datalist id="seance-themes">
+                {clubThemes.map(t => <option key={t} value={t} />)}
+              </datalist>
+              {themeIsNew && (
+                <button type="button" className={styles.addThemeBtn} onClick={() => saveThemeToClub(editing.theme)}>
+                  + Enregistrer
+                </button>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Rows table */}
@@ -643,8 +669,8 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
               <th className={styles.thNum}>#</th>
               <th className={styles.thDesc}>Description</th>
               <th className={styles.thDist}>Dist.</th>
-              {INT_KEYS.map(k => (
-                <th key={k} className={styles.thInt} style={{ color: INT_COLORS[k] }}>{INT_LABELS[k]}</th>
+              {intSettings.keys.map(k => (
+                <th key={k} className={styles.thInt} style={{ color: INT_COLORS[k] }}>{intSettings.labels[k]}</th>
               ))}
               <th className={styles.thAct} />
             </tr>
@@ -655,6 +681,8 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
                 key={row.id}
                 row={row}
                 num={i + 1}
+                intKeys={intSettings.keys}
+                intLabels={intSettings.labels}
                 sousGroupes={sousGroupes}
                 readonly={readonly}
                 onDesc={desc => handleDescChange(row.id, desc)}
@@ -677,9 +705,9 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
       <div className={styles.volumeBar}>
         <span className={styles.volLabel}>Volume total</span>
         <span className={styles.volTotal}>{fmtDist(volume)}</span>
-        {INT_KEYS.map(k => intTotals[k] ? (
+        {intSettings.keys.map(k => intTotals[k] ? (
           <span key={k} className={styles.intBadge} style={{ color: INT_COLORS[k], background: INT_BG[k] }}>
-            {INT_LABELS[k]}: {fmtDist(intTotals[k]!)}
+            {intSettings.labels[k]}: {fmtDist(intTotals[k]!)}
           </span>
         ) : null)}
       </div>

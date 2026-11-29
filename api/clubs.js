@@ -6,7 +6,7 @@ import { createClient } from '@supabase/supabase-js';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type',
 };
 
@@ -32,7 +32,7 @@ export default async function handler(req) {
 
     const { data, error } = await supabase()
       .from('clubs')
-      .select('id, name, short_name, color1, color2, theme, email')
+      .select('id, name, short_name, color1, color2, theme, email, session_themes')
       .eq('id', id)
       .single();
 
@@ -57,6 +57,24 @@ export default async function handler(req) {
 
     const { password_hash: _, ...safe } = data;
     return json(200, safe);
+  }
+
+  if (req.method === 'PATCH') {
+    let body;
+    try { body = await req.json(); } catch { return json(400, { error: 'Invalid JSON' }); }
+    const { id, session_themes } = body || {};
+    if (!id) return json(400, { error: 'id required' });
+    if (!Array.isArray(session_themes)) return json(400, { error: 'session_themes must be an array' });
+
+    const { data, error } = await supabase()
+      .from('clubs')
+      .update({ session_themes })
+      .eq('id', id)
+      .select('id, name, short_name, color1, color2, theme, email, session_themes')
+      .single();
+
+    if (error) return json(500, { error: error.message });
+    return json(200, data);
   }
 
   return json(405, { error: 'Method not allowed' });
