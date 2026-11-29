@@ -66,8 +66,12 @@ export default async function handler(req) {
       name:      session.name || '',
       date:      session.date || new Date().toISOString().slice(0, 10),
       pool:      session.pool || '',
+      unit:      session.unit || 'm',
+      theme:     session.theme || null,
       notes:     session.notes || '',
       rows:      session.rows || [],
+      volume:    session.volume ?? null,
+      volumes:   session.volumes ?? null,
       saved_at:  session.savedAt || new Date().toISOString(),
     };
     console.log('[sessions POST] inserting', JSON.stringify(row));
@@ -95,8 +99,12 @@ export default async function handler(req) {
       name:      session.name || '',
       date:      session.date || new Date().toISOString().slice(0, 10),
       pool:      session.pool || '',
+      unit:      session.unit || 'm',
+      theme:     session.theme || null,
       notes:     session.notes || '',
       rows:      session.rows || [],
+      volume:    session.volume ?? null,
+      volumes:   session.volumes ?? null,
       saved_at:  session.savedAt || new Date().toISOString(),
     };
     console.log('[sessions PUT] updating id=%s club=%s coach=%s patch=%s', session.id, clubId, coachId, JSON.stringify(patch));

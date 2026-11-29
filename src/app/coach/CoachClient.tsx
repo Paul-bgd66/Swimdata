@@ -14,6 +14,7 @@ import Nageurs     from './tabs/Nageurs'
 import Perfs       from './tabs/Perfs'
 import Poids       from './tabs/Poids'
 import Planning    from './tabs/Planning'
+import Seance      from './tabs/Seance'
 import GroupeSelect from './GroupeSelect'
 import SubGroupeFilter from './components/SubGroupeFilter'
 
@@ -81,6 +82,8 @@ export default function CoachClient() {
   const [lang,            setLangState]       = useState('fr')
   const [coachMode,       setCoachMode]       = useState<'club' | 'indiv'>('club')
   const [toast,           setToast]           = useState('')
+  const [seanceInit,      setSeanceInit]      = useState<{ date: string; pool: string } | null>(null)
+  const seanceDirtyCheck = useRef<((proceed: () => void) => void) | null>(null)
   const [groupes,         setGroupes]         = useState<Groupe[]>([])
   const [groupeActifState, setGroupeActifState] = useState<Groupe | null>(null)
   const [sousGroupeActif, setSousGroupeActif] = useState<Groupe | null>(null)
@@ -209,6 +212,10 @@ export default function CoachClient() {
     setNageurs(prev => [...prev, n])
   }, [])
 
+  const updateClub = useCallback((patch: Partial<Club>) => {
+    setClub(prev => prev ? { ...prev, ...patch } : prev)
+  }, [])
+
   const showToast = useCallback((msg: string) => {
     setToast(msg)
     if (toastTimer.current) clearTimeout(toastTimer.current)
@@ -243,11 +250,11 @@ export default function CoachClient() {
     setCoachMode, setLang, showToast,
     groupes, groupeActif: groupeActifState, sousGroupes, sousGroupeActif, nageursFiltres,
     setGroupeActif, setSousGroupeActif, showGroupeSelect, updateGroupes, updateNageurGroupeId,
-    updateNageur, removeNageur, addNageur,
+    updateNageur, removeNageur, addNageur, updateClub,
   }), [club, coach, nageurs, colors, theme, lang, coachMode, showToast, // eslint-disable-line react-hooks/exhaustive-deps
       groupes, groupeActifState, sousGroupes, sousGroupeActif, nageursFiltres,
       setGroupeActif, showGroupeSelect, updateGroupes, updateNageurGroupeId,
-      updateNageur, removeNageur, addNageur])
+      updateNageur, removeNageur, addNageur, updateClub])
 
   if (status === 'loading') {
     return <div className={styles.loadingScreen}>SWIMDATA…</div>
@@ -292,7 +299,14 @@ export default function CoachClient() {
             <button
               key={tb.id}
               className={`${styles.navItem} ${activeTab === tb.id ? styles.navActive : ''}`}
-              onClick={() => setActiveTab(tb.id)}
+              onClick={() => {
+                if (tb.id === activeTab) return
+                if (activeTab === 'seance' && seanceDirtyCheck.current) {
+                  seanceDirtyCheck.current(() => setActiveTab(tb.id))
+                } else {
+                  setActiveTab(tb.id)
+                }
+              }}
             >
               {tb.icon}
               <span>{t(tb.labelKey, lang)}</span>
@@ -311,7 +325,13 @@ export default function CoachClient() {
                   {activeTabDef ? t(activeTabDef.labelKey, lang) : ''}
                 </div>
                 <SubGroupeFilter />
-                {activeTab === 'swimmers' ? (
+                {activeTab === 'seance' ? (
+                  <Seance
+                    initSeance={seanceInit}
+                    onInitConsumed={() => setSeanceInit(null)}
+                    dirtyCheckRef={seanceDirtyCheck}
+                  />
+                ) : activeTab === 'swimmers' ? (
                   <Nageurs />
                 ) : activeTab === 'coachs' ? (
                   <Coachs />
@@ -320,7 +340,12 @@ export default function CoachClient() {
                 ) : activeTab === 'poids' ? (
                   <Poids />
                 ) : activeTab === 'planning' ? (
-                  <Planning />
+                  <Planning
+                    onOpenSeance={(date, pool) => {
+                      setSeanceInit({ date, pool })
+                      setActiveTab('seance')
+                    }}
+                  />
                 ) : (
                   <div className={styles.placeholder}>
                     {t('not.migrated', lang)}

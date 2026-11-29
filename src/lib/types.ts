@@ -1,3 +1,6 @@
+import type { IntKey } from './intensites'
+export type { IntKey }
+
 // ── Coach-side types ──────────────────────────────────────────────────────
 
 export interface Club {
@@ -8,6 +11,7 @@ export interface Club {
   color2?: string
   theme?: string
   email?: string
+  session_themes?: string[]
 }
 
 export interface Coach {
@@ -101,6 +105,37 @@ export interface SessionEntry {
   created_at?:     string
   updated_at?:     string
   [key: string]:   unknown
+}
+
+// ── Séance types ─────────────────────────────────────────────────────────────
+
+export interface SeanceRow {
+  id:         string
+  desc:       string
+  dist:       number
+  manualDist: number | null
+  manualInt:  Partial<Record<IntKey, number>> | null
+  AEC1:       number
+  AEC2:       number
+  AEC3:       number
+  ANC:        number
+  ANP:        number
+  AEP:        number
+  tags:       string[]
+}
+
+export interface SeanceSession {
+  id:       string
+  groupeId: string | null
+  name:     string
+  date:     string
+  pool:     string
+  unit:     'm' | 'yards'
+  theme:    string
+  rows:     SeanceRow[]
+  volume:   number
+  notes:    string
+  savedAt?: string
 }
 
 export interface SwimmerMeta {

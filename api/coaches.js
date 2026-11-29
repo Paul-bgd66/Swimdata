@@ -34,11 +34,15 @@ export default async function handler(req) {
     // Résolution club_id depuis l'UUID auth ou l'email du coach (service key → contourne RLS)
     if (userId || email) {
       const sb = supabase();
-      let q = sb.from('coaches').select('club_id, role, dernier_groupe_id');
+      let q = sb.from('coaches').select('id, club_id, role, dernier_groupe_id, user_id');
       q = userId ? q.eq('id', userId) : q.eq('email', email);
       const { data, error } = await q.maybeSingle();
       if (error) return json(500, { error: error.message });
       if (!data || !data.club_id) return json(404, { error: 'Coach not found' });
+      // Backfill user_id if still empty (at login with known Auth UUID)
+      if (userId && !data.user_id) {
+        await sb.from('coaches').update({ user_id: userId }).eq('id', data.id);
+      }
       return json(200, { club_id: data.club_id, role: data.role, dernier_groupe_id: data.dernier_groupe_id });
     }
 
