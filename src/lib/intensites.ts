@@ -32,18 +32,117 @@ const DEFAULT_INT: IntKey = 'AEC1'
 // ── Distance parsing ──────────────────────────────────────────────────────────
 
 /**
- * Port of old-version parseDistFromDesc.
- * Handles Nx(M+P+Q), NxM, bare distances, strips velocity annotations.
+ * Rest/recovery keywords across six languages.
+ * Short ambiguous words (r, sur, on, en, a) are treated as rest markers only
+ * when immediately followed by a number or time value.
+ * Add entries here to extend recognition — matching is case- and accent-insensitive
+ * (input is NFD-normalised before comparison).
+ */
+export const REST_WORDS = [
+  // FR
+  'récup', 'récupération', 'recup', 'recuperation', 'rec', 'r',
+  'repos', 'pause', 'départ', 'depart', 'dep', 'sur',
+  'toutes les', 'ttes les', 'intervalle',
+  // EN
+  'rest', 'recovery', 'rst', 'break', 'interval', 'on', 'every',
+  'send off', 'sendoff', '@',
+  // ES
+  'descanso', 'desc', 'recuperación', 'recuperacion', 'pausa',
+  'salida', 'sal', 'cada', 'intervalo', 'en',
+  // PT
+  'recuperação', 'recuperacao', 'pausa', 'saída', 'saida', 'a cada',
+  // IT
+  'recupero', 'riposo', 'partenza', 'ogni',
+  // DE
+  'Pause', 'Erholung', 'Abgang', 'alle',
+] as const
+
+// ── Internal stripping helpers (built once at module load) ────────────────────
+
+// Single-quote-like chars: ' (U+0027) ' (U+2019) ′ (U+2032)
+const _SQ = String.raw`['’′]`
+// Double-quote-like chars: " (U+0022) " (U+201D) ″ (U+2033)
+const _DQ = String.raw`["”″]`
+
+// Time sub-pattern — never a distance
+const _TIME_SRC = [
+  String.raw`\d+\s*` + _SQ + String.raw`\s*\d+(?:\s*` + _DQ + `)?`,  // 1'30, 1'30"
+  String.raw`\d+:\d+(?::\d+)?`,                                         // 1:30, 1:30:00
+  String.raw`\d+\s*` + _DQ,                                              // 30"
+  String.raw`\d+\s*` + _SQ + _SQ,                                        // 30''
+  String.raw`\d+\s*s(?:eg(?:undos?)?|ec(?:onds?|s)?)?\b`,               // 20s, 20sec, 20seg
+  String.raw`\d+\s*min(?:utes?)?\b`,                                      // 2min, 2 minutes
+  String.raw`\d+\s*mn\b`,                                                 // 2mn
+  String.raw`\d+\s*h\b`,                                                  // 1h
+].join('|')
+
+const _NUM_OR_TIME = `(?:${_TIME_SRC}|\\d+)`
+
+// Long rest words — always strip following value (normalized, no accents)
+const _LONG_REST = [
+  'a cada', 'toutes les', 'ttes les', 'send off', 'sendoff',
+  'recuperation', 'recuperacion', 'recuperacao', 'recovery',
+  'intervalle', 'interval', 'intervalo',
+  'partenza', 'erholung',
+  'descanso', 'recup', 'repos', 'pause', 'depart', 'break',
+  'riposo', 'salida', 'recupero', 'abgang', 'saida',
+  'every', 'ogni', 'alle', 'cada',
+  'rest', 'desc', 'dep', 'rst', 'rec', 'sal', 'pausa',
+  '@',
+]
+// Short ambiguous — only strip when immediately followed by a number or time
+const _SHORT_REST = ['sur', 'on', 'en', 'a', 'r']
+
+function _buildRestRe(): RegExp {
+  const longPat = _LONG_REST
+    .map(w => w === '@' ? '@' : `\\b${w.replace(/\s+/g, '\\s+')}\\b`)
+    .join('|')
+  const shortPat = _SHORT_REST.map(w => `\\b${w}\\b`).join('|')
+  return new RegExp(
+    // Long: word + optional sep + optional num/time (strip the word itself too)
+    `(?:${longPat})\\s*[:=]?\\s*(?:${_NUM_OR_TIME})?` +
+    // Short: word + required sep char + required num/time
+    `|(?:${shortPat})\\s*[:=\\s]\\s*(?:${_NUM_OR_TIME})`,
+    'gi'
+  )
+}
+const _REST_STRIP_RE  = _buildRestRe()
+const _TIME_STRIP_RE  = new RegExp(_TIME_SRC, 'gi')
+
+/**
+ * Parses total swim distance from a line description.
+ * Never counts time/rest annotations as distances.
+ *
+ * Test cases:
+ *   "8x50"                  → 400
+ *   "8x50 sur 1'30"         → 400
+ *   "4x100 V2 depart 1'30"  → 400
+ *   "150 rec 30"            → 150
+ *   "4x100 r 20''"          → 400
+ *   "8x50 rest 15"          → 400
+ *   "8x50 on 1:00"          → 400
+ *   "6x100 descanso 20"     → 600
+ *   "4x200 recupero 30\""   → 800
+ *   "10x50 @ 50s"           → 500
+ *   "4x(100+50)"            → 600
+ *   "16x50 1 vite 1 easy"   → 800
  */
 export function parseDistFromDesc(desc: string): number {
   if (!desc || !desc.trim()) return 0
-  let s = desc
+  // 1. Normalise accents (NFD → strip combining marks) for uniform keyword matching
+  let s = desc.normalize('NFD').replace(/[̀-ͯ]/g, '')
 
-  // Strip velocity/pace annotations — not distances
-  s = s.replace(/\b(?:vitesse|allure|all|vit|d[eé]part|dep)\s*\d+(?:\s*[+\-]\s*\d+)?/gi, '')
+  // 2. Strip rest/recovery markers + their following value (time or plain number)
+  s = s.replace(_REST_STRIP_RE, ' ')
+
+  // 3. Strip velocity/pace annotations (départ → depart after NFD normalisation)
+  s = s.replace(/\b(?:vitesse|allure|all|vit|depart|dep)\s*\d+(?:\s*[+\-]\s*\d+)?/gi, '')
   s = s.replace(/(?:^|\s)[vV]\s*\d+(?:\s*[+\-]\s*\d+)?/g, ' ')
 
-  // Resolve Nx(M+P+Q) → NxSum; drop explanatory parentheses
+  // 4. Strip any remaining standalone time tokens
+  s = s.replace(_TIME_STRIP_RE, ' ')
+
+  // 5. Resolve Nx(M+P+Q) → NxSum; drop explanatory parentheses
   const opens  = (s.match(/\(/g) || []).length
   const closes = (s.match(/\)/g) || []).length
   if (opens === closes && opens > 0) {
@@ -61,7 +160,7 @@ export function parseDistFromDesc(desc: string): number {
     s = s.replace(/\([^)]*$/, '').replace(/[()]/g, '')
   }
 
-  // NxM multiplications
+  // 6. NxM multiplications
   let total = 0
   const used: [number, number][] = []
   const multRe = /(\d+)\s*[xX×]\s*(\d+)/g
@@ -71,7 +170,7 @@ export function parseDistFromDesc(desc: string): number {
     used.push([m.index, m.index + m[0].length])
   }
 
-  // Isolated bare distances (2–4 digits, 25–9999, not inside a multiplication)
+  // 7. Isolated bare distances (2–4 digits, 25–9999, not inside a multiplication)
   const numRe = /\b(\d{2,4})\b/g
   while ((m = numRe.exec(s)) !== null) {
     const pos = m.index, end = pos + m[0].length
