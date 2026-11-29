@@ -1,5 +1,5 @@
-import { parseDistFromDesc, parseBlock, INT_KEYS } from './src/lib/intensites'
-import type { IntKey } from './src/lib/intensites'
+import { parseDistFromDesc, parseBlock, INT_KEYS } from '../src/lib/intensites'
+import type { IntKey } from '../src/lib/intensites'
 
 let pass = 0, fail = 0
 
@@ -53,8 +53,8 @@ ok('"AEC2\\n4x100\\nANP 4x25\\n200" → 700 AEC2:600 ANP:100',
    pb('AEC2\n4x100\nANP 4x25\n200'), { dist: 700, ints: { AEC2: 600, ANP: 100 } })
 
 // ── Volume by sous-groupe ─────────────────────────────────────────────────────
-import { INT_LABELS, INT_KEYS as IK, loadIntSettings } from './src/lib/intensites'
-import type { IntSettings } from './src/lib/intensites'
+import { INT_LABELS, INT_KEYS as IK, loadIntSettings } from '../src/lib/intensites'
+import type { IntSettings } from '../src/lib/intensites'
 
 // Mock intSettings
 const is: IntSettings = { labels: { ...INT_LABELS }, keys: [...IK] }

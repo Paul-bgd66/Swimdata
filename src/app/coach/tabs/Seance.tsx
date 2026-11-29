@@ -738,9 +738,12 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef }: Se
             } else if (sousGroupes.length > 0 && s.volumes) {
               const parts = sousGroupes.map(sg => {
                 const e = s.volumes?.[sg.id]
-                return e ? `${sg.nom} ${fmtDist(e.total)}` : null
-              }).filter(Boolean)
-              cardVol = parts.length ? parts.join(' · ') : fmtDist(s.volume || sessionVolume(s.rows))
+                return e ? { nom: sg.nom, dist: e.total } : null
+              }).filter((x): x is { nom: string; dist: number } => x !== null)
+              const allEqual = parts.length > 0 && parts.every(p => p.dist === parts[0].dist)
+              cardVol = allEqual
+                ? fmtDist(parts[0].dist)
+                : parts.length ? parts.map(p => `${p.nom} ${fmtDist(p.dist)}`).join(' · ') : fmtDist(s.volume || sessionVolume(s.rows))
             } else {
               cardVol = fmtDist(s.volume || sessionVolume(s.rows))
             }
@@ -757,9 +760,7 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef }: Se
                 {s.theme && <span className={styles.cardTheme}>{s.theme}</span>}
               </div>
               <div className={styles.cardName}>{s.name || <em className={styles.muted}>Sans titre</em>}</div>
-              <div className={styles.cardMeta}>
-                {s.rows.length} bloc{s.rows.length > 1 ? 's' : ''} · {cardVol}
-              </div>
+              <div className={styles.cardMeta}>Total : {cardVol}</div>
             </div>
             )
           })}

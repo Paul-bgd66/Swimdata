@@ -52,6 +52,11 @@ export default async function handler(req) {
 
   const userId = data?.user?.id;
 
+  // Backfill user_id in coaches table so PATCH /api/clubs auth works immediately
+  if (_role === 'coach' && userId && coachId) {
+    await sb.from('coaches').update({ user_id: userId }).eq('id', coachId);
+  }
+
   // Insert dans la table swimmers (uniquement pour le rôle swimmer)
   if (_role === 'swimmer' && userId) {
     const { error: insertErr } = await sb.from('nageurs').insert({

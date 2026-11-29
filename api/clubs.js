@@ -76,10 +76,11 @@ export default async function handler(req) {
     if (!Array.isArray(session_themes)) return json(400, { error: 'session_themes must be an array' });
 
     // Verify the authenticated user is a coach of the requested club
+    // Match on user_id (new) or id (legacy coaches where user_id not yet backfilled)
     const { data: coachRow, error: coachErr } = await supabase()
       .from('coaches')
       .select('club_id')
-      .eq('user_id', user.id)
+      .or(`user_id.eq.${user.id},id.eq.${user.id}`)
       .eq('club_id', id)
       .maybeSingle();
     if (coachErr || !coachRow) return json(403, { error: 'Not a coach of this club' });
