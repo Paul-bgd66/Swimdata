@@ -6,8 +6,8 @@ import { createClient } from '@supabase/supabase-js';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
 };
 
 function json(status, body) {
@@ -34,12 +34,12 @@ export default async function handler(req) {
     // Résolution club_id depuis l'UUID auth ou l'email du coach (service key → contourne RLS)
     if (userId || email) {
       const sb = supabase();
-      let q = sb.from('coaches').select('club_id');
+      let q = sb.from('coaches').select('club_id, role, dernier_groupe_id');
       q = userId ? q.eq('id', userId) : q.eq('email', email);
       const { data, error } = await q.maybeSingle();
       if (error) return json(500, { error: error.message });
       if (!data || !data.club_id) return json(404, { error: 'Coach not found' });
-      return json(200, { club_id: data.club_id });
+      return json(200, { club_id: data.club_id, role: data.role, dernier_groupe_id: data.dernier_groupe_id });
     }
 
     if (!clubId) return json(400, { error: 'clubId, userId or email required' });
@@ -72,6 +72,26 @@ export default async function handler(req) {
 
     const { password_hash: _, ...safe } = data;
     return json(200, safe);
+  }
+
+  // ── PATCH { dernierGroupeId } — coachId déduit du JWT ───────────────────
+  if (req.method === 'PATCH') {
+    const authHeader = (req.headers.get('Authorization') || '').trim();
+    if (!authHeader.startsWith('Bearer ')) return json(401, { error: 'Auth required' });
+    const { data: { user }, error: authErr } = await supabase().auth.getUser(authHeader.slice(7));
+    if (authErr || !user) return json(401, { error: 'Token invalide' });
+
+    let body;
+    try { body = await req.json(); } catch { return json(400, { error: 'Invalid JSON' }); }
+    const { dernierGroupeId } = body;
+
+    const { error } = await supabase()
+      .from('coaches')
+      .update({ dernier_groupe_id: dernierGroupeId || null })
+      .eq('id', user.id);
+
+    if (error) return json(500, { error: error.message });
+    return json(200, { ok: true });
   }
 
   return json(405, { error: 'Method not allowed' });
