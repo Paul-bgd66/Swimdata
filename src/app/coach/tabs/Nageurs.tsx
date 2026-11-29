@@ -457,6 +457,7 @@ export default function Nageurs() {
                   value={selectedDate ?? ''}
                   max={todayLocal()}
                   onChange={e => { if (e.target.value) setSelectedDate(e.target.value) }}
+                  onClick={e => { try { (e.currentTarget as any).showPicker?.() } catch {} }}
                 />
               </div>
               <button
