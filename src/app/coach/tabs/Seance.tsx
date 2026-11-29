@@ -1,10 +1,10 @@
 'use client'
 
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useCoach } from '@/lib/coach-context'
 import {
   INT_KEYS, INT_LABELS, INT_COLORS, INT_BG,
-  parseRowDist, autoInts, loadIntSettings,
+  parseDistFromDesc, parseBlock, loadIntSettings,
 } from '@/lib/intensites'
 import type { IntKey, IntSettings } from '@/lib/intensites'
 import { todayLocal, formatFr } from '@/lib/dates'
@@ -15,8 +15,8 @@ import styles from './seance.module.css'
 
 interface SeanceRow {
   id:         string
-  desc:       string
-  dist:       number
+  desc:       string        // multi-line block; each \n-separated line = one series
+  dist:       number        // sum of all lines' distances
   manualDist: number | null
   manualInt:  Partial<Record<IntKey, number>> | null
   AEC1: number; AEC2: number; AEC3: number
@@ -41,7 +41,6 @@ interface SeanceSession {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36)
-
 const POOLS = ['50m', '25m']
 
 function newRow(): SeanceRow {
@@ -56,7 +55,7 @@ function normalizeRow(r: unknown): SeanceRow {
   if (!r || typeof r !== 'object') return newRow()
   const o = r as Record<string, unknown>
   const desc = String(o.desc ?? o.description ?? '')
-  const dist  = typeof o.dist === 'number' ? o.dist : parseRowDist(desc)
+  const dist  = typeof o.dist === 'number' ? o.dist : parseDistFromDesc(desc)
   return {
     id:         String(o.id ?? uid()),
     desc,
@@ -100,17 +99,15 @@ function escHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }
 
-function generatePrintHTML(session: SeanceSession, groupeNom: string, intSettings: IntSettings): string {
-  const { keys, labels } = intSettings
-  const rows = session.rows.map((r, i) => {
+function generatePrintHTML(session: SeanceSession, groupeNom: string, is: IntSettings): string {
+  const { keys, labels } = is
+  const rowsHtml = session.rows.map((r, i) => {
     const d    = effectiveDist(r)
-    const ints = keys
-      .filter(k => effectiveInt(r, k) > 0)
-      .map(k => `${labels[k]}: ${effectiveInt(r, k)} m`)
-      .join(', ')
+    const ints = keys.filter(k => effectiveInt(r, k) > 0)
+      .map(k => `${labels[k]}: ${effectiveInt(r, k)} m`).join(', ')
     return `<tr>
       <td>${i + 1}</td>
-      <td>${escHtml(r.desc)}</td>
+      <td style="white-space:pre-line">${escHtml(r.desc)}</td>
       <td>${d ? fmtDist(d) : '—'}</td>
       <td>${escHtml(ints) || '—'}</td>
       <td>${escHtml(r.tags.join(', ')) || '—'}</td>
@@ -127,7 +124,7 @@ function generatePrintHTML(session: SeanceSession, groupeNom: string, intSetting
   h1{font-size:1.4rem;margin:0 0 .4rem}
   .meta{font-size:.9rem;color:#555;margin-bottom:1.2rem}
   table{width:100%;border-collapse:collapse;margin-top:1rem}
-  th,td{padding:.4rem .6rem;border:1px solid #ddd;text-align:left;font-size:.88rem}
+  th,td{padding:.4rem .6rem;border:1px solid #ddd;text-align:left;font-size:.88rem;vertical-align:top}
   th{background:#f0f0f0;font-weight:600}
   .total{margin-top:1rem;font-weight:600}
   .ints{margin-top:.25rem;font-size:.85rem;color:#555}
@@ -140,7 +137,7 @@ function generatePrintHTML(session: SeanceSession, groupeNom: string, intSetting
   ${session.theme ? ` · Thème : ${escHtml(session.theme)}` : ''}
 </div>
 <table><thead><tr><th>#</th><th>Description</th><th>Distance</th><th>Intensités</th><th>Tags</th></tr></thead>
-<tbody>${rows}</tbody></table>
+<tbody>${rowsHtml}</tbody></table>
 <p class="total">Volume total : ${fmtDist(total)}</p>
 ${byInt ? `<p class="ints">${escHtml(byInt)}</p>` : ''}
 ${session.notes ? `<p class="notes">Notes : ${escHtml(session.notes)}</p>` : ''}
@@ -150,28 +147,67 @@ ${session.notes ? `<p class="notes">Notes : ${escHtml(session.notes)}</p>` : ''}
 // ── RowEditor sub-component ───────────────────────────────────────────────────
 
 interface RowEditorProps {
-  row:         SeanceRow
-  num:         number
-  intKeys:     IntKey[]
-  intLabels:   Record<IntKey, string>
-  sousGroupes: { id: string; nom: string }[]
-  readonly:    boolean
-  onDesc:      (desc: string) => void
-  onManual:    (manualDist: number | null, manualInt: Partial<Record<IntKey, number>> | null) => void
-  onReset:     () => void
-  onDelete:    () => void
-  onTagToggle: (tag: string) => void
+  row:            SeanceRow
+  num:            number
+  intKeys:        IntKey[]
+  intLabels:      Record<IntKey, string>
+  sousGroupes:    { id: string; nom: string }[]
+  readonly:       boolean
+  shouldFocus:    boolean
+  onFocusConsumed: () => void
+  onDesc:         (desc: string) => void
+  onNewBlockAfter: () => void
+  onManual:       (manualDist: number | null, manualInt: Partial<Record<IntKey, number>> | null) => void
+  onReset:        () => void
+  onDelete:       () => void
+  onTagToggle:    (tag: string) => void
 }
 
-function RowEditor({ row, num, intKeys, intLabels, sousGroupes, readonly, onDesc, onManual, onReset, onDelete, onTagToggle }: RowEditorProps) {
+function RowEditor({
+  row, num, intKeys, intLabels, sousGroupes, readonly,
+  shouldFocus, onFocusConsumed,
+  onDesc, onNewBlockAfter, onManual, onReset, onDelete, onTagToggle,
+}: RowEditorProps) {
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
   const [expanded,  setExpanded]  = useState(false)
   const [localDist, setLocalDist] = useState('')
   const [localInts, setLocalInts] = useState<Record<IntKey, string>>(
     () => Object.fromEntries(INT_KEYS.map(k => [k, ''])) as Record<IntKey, string>
   )
 
+  // Auto-focus when this block is newly created
+  useEffect(() => {
+    if (shouldFocus && textareaRef.current) {
+      textareaRef.current.focus()
+      const len = textareaRef.current.value.length
+      textareaRef.current.setSelectionRange(len, len)
+      onFocusConsumed()
+    }
+  }, [shouldFocus]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const dist     = effectiveDist(row)
   const hasManual = row.manualDist !== null || row.manualInt !== null
+
+  function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key !== 'Enter') return
+    const target = e.currentTarget
+    const sel    = target.selectionStart
+    const value  = target.value
+
+    // Detect current line content (before cursor)
+    const before      = value.slice(0, sel)
+    const lineStart   = before.lastIndexOf('\n') + 1
+    const currentLine = before.slice(lineStart)
+
+    // Only trigger when on an empty line at the end of the textarea
+    const isAtEnd = sel >= value.trimEnd().length
+    if (currentLine.trim() !== '' || !isAtEnd) return
+
+    e.preventDefault()
+    const cleanDesc = value.trimEnd()
+    if (cleanDesc !== value) onDesc(cleanDesc)
+    onNewBlockAfter()
+  }
 
   function openExpand() {
     setLocalDist(row.manualDist !== null ? String(row.manualDist) : '')
@@ -198,11 +234,13 @@ function RowEditor({ row, num, intKeys, intLabels, sousGroupes, readonly, onDesc
             <span className={styles.descText}>{row.desc || <em className={styles.muted}>—</em>}</span>
           ) : (
             <textarea
+              ref={textareaRef}
               className={styles.descInput}
               value={row.desc}
               onChange={e => onDesc(e.target.value)}
-              rows={2}
-              placeholder="ex : 8×50 AEC1, 4×(100+50)…"
+              onKeyDown={handleKeyDown}
+              rows={Math.max(2, (row.desc.match(/\n/g) || []).length + 1)}
+              placeholder="ex : 8×50 AEC1&#10;4×(100+50)…"
             />
           )}
           {sousGroupes.length > 0 && (
@@ -264,7 +302,7 @@ function RowEditor({ row, num, intKeys, intLabels, sousGroupes, readonly, onDesc
                   <label style={{ color: INT_COLORS[k] }}>{intLabels[k]}</label>
                   <input type="number" min={0} value={localInts[k]}
                     onChange={e => setLocalInts(prev => ({ ...prev, [k]: e.target.value }))}
-                    placeholder={String((row as unknown as Record<IntKey,number>)[k] || 0)} />
+                    placeholder={String((row as unknown as Record<IntKey, number>)[k] || 0)} />
                 </div>
               ))}
               <div className={styles.expandActions}>
@@ -289,15 +327,16 @@ interface SeanceProps {
 export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
   const { club, coach, groupeActif, sousGroupes, colors, showToast, updateClub } = useCoach()
 
-  const [sessions, setSessions] = useState<SeanceSession[]>([])
-  const [loading,  setLoading]  = useState(true)
-  const [view,     setView]     = useState<'list' | 'edit'>('list')
-  const [editing,  setEditing]  = useState<SeanceSession | null>(null)
-  const [readonly, setReadonly] = useState(false)
-  const [saving,   setSaving]   = useState(false)
-  const [confirm,  setConfirm]  = useState<{ msg: string; onOk: () => void } | null>(null)
-  const [emailMod, setEmailMod] = useState(false)
-  const [emailTo,  setEmailTo]  = useState('')
+  const [sessions,    setSessions]    = useState<SeanceSession[]>([])
+  const [loading,     setLoading]     = useState(true)
+  const [view,        setView]        = useState<'list' | 'edit'>('list')
+  const [editing,     setEditing]     = useState<SeanceSession | null>(null)
+  const [readonly,    setReadonly]    = useState(false)
+  const [saving,      setSaving]      = useState(false)
+  const [confirm,     setConfirm]     = useState<{ msg: string; onOk: () => void } | null>(null)
+  const [emailMod,    setEmailMod]    = useState(false)
+  const [emailTo,     setEmailTo]     = useState('')
+  const [focusRowId,  setFocusRowId]  = useState<string | null>(null)
 
   // Int settings from localStorage (old-version coach customisations)
   const intSettings = useMemo<IntSettings>(() => {
@@ -305,7 +344,6 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
     return loadIntSettings(club.id, coach.id)
   }, [club?.id, coach?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Club session themes (from DB)
   const clubThemes: string[] = club?.session_themes ?? []
 
   // ── Load ───────────────────────────────────────────────────────────────────
@@ -325,8 +363,6 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
   }, [club, coach, groupeActif])
 
   useEffect(() => { load() }, [load])
-
-  // ── Planning link ──────────────────────────────────────────────────────────
 
   useEffect(() => {
     if (!initSeance) return
@@ -351,6 +387,7 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
   function backToList() {
     setView('list')
     setEditing(null)
+    setFocusRowId(null)
   }
 
   // ── Session mutations ──────────────────────────────────────────────────────
@@ -364,27 +401,41 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
   }
 
   function handleDescChange(rowId: string, desc: string) {
-    const dist = parseRowDist(desc)
-    const ints = autoInts(desc, dist)
-    const row  = editing?.rows.find(r => r.id === rowId)
+    const row = editing?.rows.find(r => r.id === rowId)
     if (!row) return
-    if (!row.manualInt) {
-      updateRow(rowId, { desc, dist, AEC1: ints.AEC1 ?? 0, AEC2: ints.AEC2 ?? 0, AEC3: ints.AEC3 ?? 0, ANC: ints.ANC ?? 0, ANP: ints.ANP ?? 0, AEP: ints.AEP ?? 0 })
-    } else {
+    if (row.manualInt) {
+      // Manual override active: only update desc + auto-dist (keep manual ints)
+      const dist = parseBlock(desc, { labels: intSettings.labels }).dist
       updateRow(rowId, { desc, dist: row.manualDist ?? dist })
+    } else {
+      const { dist, ints } = parseBlock(desc, { labels: intSettings.labels })
+      updateRow(rowId, { desc, dist, AEC1: ints.AEC1, AEC2: ints.AEC2, AEC3: ints.AEC3, ANC: ints.ANC, ANP: ints.ANP, AEP: ints.AEP })
     }
   }
 
   function resetRow(rowId: string) {
     const row = editing?.rows.find(r => r.id === rowId)
     if (!row) return
-    const dist = parseRowDist(row.desc)
-    const ints = autoInts(row.desc, dist)
-    updateRow(rowId, { manualDist: null, manualInt: null, dist, AEC1: ints.AEC1 ?? 0, AEC2: ints.AEC2 ?? 0, AEC3: ints.AEC3 ?? 0, ANC: ints.ANC ?? 0, ANP: ints.ANP ?? 0, AEP: ints.AEP ?? 0 })
+    const { dist, ints } = parseBlock(row.desc, { labels: intSettings.labels })
+    updateRow(rowId, { manualDist: null, manualInt: null, dist, AEC1: ints.AEC1, AEC2: ints.AEC2, AEC3: ints.AEC3, ANC: ints.ANC, ANP: ints.ANP, AEP: ints.AEP })
   }
 
-  function addRow() {
-    setEditing(e => e ? { ...e, rows: [...e.rows, newRow()] } : e)
+  function addRowAfter(afterRowId: string) {
+    const nr = newRow()
+    setEditing(e => {
+      if (!e) return e
+      const idx  = e.rows.findIndex(r => r.id === afterRowId)
+      const rows = [...e.rows]
+      rows.splice(idx + 1, 0, nr)
+      return { ...e, rows }
+    })
+    setFocusRowId(nr.id)
+  }
+
+  function addRowAtEnd() {
+    const nr = newRow()
+    setEditing(e => e ? { ...e, rows: [...e.rows, nr] } : e)
+    setFocusRowId(nr.id)
   }
 
   function deleteRow(rowId: string) {
@@ -398,7 +449,7 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
     updateRow(rowId, { tags })
   }
 
-  // ── Save session ───────────────────────────────────────────────────────────
+  // ── Save ───────────────────────────────────────────────────────────────────
 
   async function handleSave() {
     if (!editing || !club || !coach) return
@@ -412,7 +463,7 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
       groupeId: groupeActif?.id ?? editing.groupeId,
     }
     try {
-      const res  = await fetch('/api/sessions', {
+      const res = await fetch('/api/sessions', {
         method:  isNew ? 'POST' : 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({ clubId: club.id, coachId: coach.id, session }),
@@ -501,7 +552,7 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
         const d    = effectiveDist(r)
         const ints = keys.filter(k => effectiveInt(r, k) > 0)
           .map(k => `${labels[k]}=${effectiveInt(r, k)} m`).join(' ')
-        return `${i + 1}. ${r.desc}${d ? ` (${fmtDist(d)})` : ''}${ints ? `  [${ints}]` : ''}${r.tags.length ? ` #${r.tags.join(' #')}` : ''}`
+        return `${i + 1}. ${r.desc.replace(/\n/g, ' / ')}${d ? ` (${fmtDist(d)})` : ''}${ints ? `  [${ints}]` : ''}${r.tags.length ? ` #${r.tags.join(' #')}` : ''}`
       }),
       '',
       `Volume total : ${fmtDist(sessionVolume(editing.rows))}`,
@@ -513,8 +564,7 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
     if (!editing) return
     const subject = encodeURIComponent(`Séance ${formatFr(editing.date)}${editing.name ? ' — ' + editing.name : ''}`)
     const body    = encodeURIComponent(emailText)
-    const to      = encodeURIComponent(emailTo)
-    const link    = `mailto:${to}?subject=${subject}&body=${body}`
+    const link    = `mailto:${encodeURIComponent(emailTo)}?subject=${subject}&body=${body}`
     if (link.length < 2000) {
       window.open(link)
     } else {
@@ -555,7 +605,6 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
           + Nouvelle séance
         </button>
       </div>
-
       {sessions.length === 0 ? (
         <p className={styles.muted}>Aucune séance — cliquez sur «&nbsp;+ Nouvelle séance&nbsp;» pour commencer.</p>
       ) : (
@@ -570,7 +619,7 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
               </div>
               <div className={styles.cardName}>{s.name || <em className={styles.muted}>Sans titre</em>}</div>
               <div className={styles.cardMeta}>
-                {s.rows.length} ligne{s.rows.length > 1 ? 's' : ''} · {fmtDist(s.volume || sessionVolume(s.rows))}
+                {s.rows.length} bloc{s.rows.length > 1 ? 's' : ''} · {fmtDist(s.volume || sessionVolume(s.rows))}
               </div>
             </div>
           ))}
@@ -646,7 +695,7 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
                 list="seance-themes"
                 value={editing.theme}
                 onChange={e => patchSession({ theme: e.target.value })}
-                placeholder={clubThemes.length ? 'Choisir un thème…' : 'Aucun thème enregistré — saisissez-en un'}
+                placeholder={clubThemes.length ? 'Choisir un thème…' : 'Aucun thème — saisissez-en un'}
               />
               <datalist id="seance-themes">
                 {clubThemes.map(t => <option key={t} value={t} />)}
@@ -667,7 +716,7 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
           <thead>
             <tr>
               <th className={styles.thNum}>#</th>
-              <th className={styles.thDesc}>Description</th>
+              <th className={styles.thDesc}>Blocs</th>
               <th className={styles.thDist}>Dist.</th>
               {intSettings.keys.map(k => (
                 <th key={k} className={styles.thInt} style={{ color: INT_COLORS[k] }}>{intSettings.labels[k]}</th>
@@ -685,7 +734,10 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
                 intLabels={intSettings.labels}
                 sousGroupes={sousGroupes}
                 readonly={readonly}
+                shouldFocus={focusRowId === row.id}
+                onFocusConsumed={() => setFocusRowId(null)}
                 onDesc={desc => handleDescChange(row.id, desc)}
+                onNewBlockAfter={() => addRowAfter(row.id)}
                 onManual={(md, mi) => updateRow(row.id, { manualDist: md, manualInt: mi })}
                 onReset={() => resetRow(row.id)}
                 onDelete={() => deleteRow(row.id)}
@@ -695,8 +747,8 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
           </tbody>
         </table>
         {!readonly && (
-          <button className={styles.addRowBtn} type="button" onClick={addRow}>
-            + Ajouter une ligne
+          <button className={styles.addBlockBtn} type="button" onClick={addRowAtEnd}>
+            + bloc
           </button>
         )}
       </div>
