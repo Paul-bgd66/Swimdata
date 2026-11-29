@@ -83,6 +83,7 @@ export default function CoachClient() {
   const [coachMode,       setCoachMode]       = useState<'club' | 'indiv'>('club')
   const [toast,           setToast]           = useState('')
   const [seanceInit,      setSeanceInit]      = useState<{ date: string; pool: string } | null>(null)
+  const seanceDirtyCheck = useRef<((proceed: () => void) => void) | null>(null)
   const [groupes,         setGroupes]         = useState<Groupe[]>([])
   const [groupeActifState, setGroupeActifState] = useState<Groupe | null>(null)
   const [sousGroupeActif, setSousGroupeActif] = useState<Groupe | null>(null)
@@ -298,7 +299,14 @@ export default function CoachClient() {
             <button
               key={tb.id}
               className={`${styles.navItem} ${activeTab === tb.id ? styles.navActive : ''}`}
-              onClick={() => setActiveTab(tb.id)}
+              onClick={() => {
+                if (tb.id === activeTab) return
+                if (activeTab === 'seance' && seanceDirtyCheck.current) {
+                  seanceDirtyCheck.current(() => setActiveTab(tb.id))
+                } else {
+                  setActiveTab(tb.id)
+                }
+              }}
             >
               {tb.icon}
               <span>{t(tb.labelKey, lang)}</span>
@@ -321,6 +329,7 @@ export default function CoachClient() {
                   <Seance
                     initSeance={seanceInit}
                     onInitConsumed={() => setSeanceInit(null)}
+                    dirtyCheckRef={seanceDirtyCheck}
                   />
                 ) : activeTab === 'swimmers' ? (
                   <Nageurs />

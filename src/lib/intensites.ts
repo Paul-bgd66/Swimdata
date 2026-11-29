@@ -251,25 +251,38 @@ export function detectEasyRatio(
 
 /**
  * Parses a multi-line block description.
- * Each non-empty line is parsed independently (distance + intensity detection).
- * Lines with no intensity default to AEC1.
- * Handles easy/hard splits (e.g. "50 rapide / 50 facile" with AEC2 →
- *   splits: AEC2 for hard portion, AEC1 for easy portion).
- * Returns total distance and per-key distance sums.
+ * Title lines (intensity keyword, no distance) set the "current intensity" for
+ * subsequent lines that have no intensity of their own.
+ * Lines with their own intensity use it without changing the current intensity.
+ * Easy/hard splits apply with the effective intensity.
+ * Falls back to AEC1 when no title has been seen.
+ *
+ * Examples:
+ *   "ANC\n8x50\n4x25"              → ANC 500
+ *   "Anc:\n16x25 1 vite 1 souple"  → ANC 200, AEC1 200
+ *   "AEC2\n4x100\nANP 4x25\n200"   → AEC2 600, ANP 100
  */
 export function parseBlock(
   desc: string,
   opts?: { labels?: Partial<Record<IntKey, string>> }
 ): { dist: number; ints: Record<IntKey, number> } {
   const ints = Object.fromEntries(INT_KEYS.map(k => [k, 0])) as Record<IntKey, number>
-  let totalDist = 0
+  let totalDist  = 0
+  let currentInt: IntKey = DEFAULT_INT
 
   const lines = desc.split('\n').map(l => l.trim()).filter(l => l.length > 0)
   for (const line of lines) {
-    const d = parseDistFromDesc(line)
-    if (!d) continue
+    const lineInt = detectInt(line, opts?.labels)
+    const d       = parseDistFromDesc(line)
 
-    const intKey = detectInt(line, opts?.labels) ?? DEFAULT_INT
+    // Title line: intensity with no distance → update currentInt, add no distance
+    if (d === 0) {
+      if (lineInt !== null) currentInt = lineInt
+      continue
+    }
+
+    // Effective intensity: line's own (priority) or currentInt; never updates currentInt
+    const intKey = lineInt ?? currentInt
     const ratio  = detectEasyRatio(line)
 
     if (ratio && intKey !== DEFAULT_INT) {

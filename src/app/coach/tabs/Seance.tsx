@@ -24,6 +24,9 @@ interface SeanceRow {
   tags:       string[]
 }
 
+type VolumeEntry = { total: number } & Partial<Record<IntKey, number>>
+type VolumesMap  = Record<string, VolumeEntry>  // "_all" | sousGroupeId → entry
+
 interface SeanceSession {
   id:       string
   groupeId: string | null
@@ -34,6 +37,7 @@ interface SeanceSession {
   theme:    string
   rows:     SeanceRow[]
   volume:   number
+  volumes:  VolumesMap
   notes:    string
   savedAt?: string
 }
@@ -48,7 +52,40 @@ function newRow(): SeanceRow {
 }
 
 function newSession(groupeId: string | null, date?: string, pool?: string): SeanceSession {
-  return { id: uid(), groupeId, name: '', date: date || todayLocal(), pool: pool || '50m', unit: 'm', theme: '', rows: [newRow()], volume: 0, notes: '' }
+  return { id: uid(), groupeId, name: '', date: date || todayLocal(), pool: pool || '50m', unit: 'm', theme: '', rows: [newRow()], volume: 0, volumes: {}, notes: '' }
+}
+
+function computeVolumes(
+  rows: SeanceRow[],
+  sgs: { id: string; nom: string }[],
+  is: IntSettings
+): VolumesMap {
+  function sumRows(rs: SeanceRow[]): VolumeEntry {
+    const total = rs.reduce((s, r) => s + effectiveDist(r), 0)
+    const byInt: Partial<Record<IntKey, number>> = {}
+    for (const k of is.keys) {
+      const v = rs.reduce((s, r) => s + effectiveInt(r, k), 0)
+      if (v > 0) byInt[k] = v
+    }
+    return { total, ...byInt }
+  }
+  const result: VolumesMap = { _all: sumRows(rows) }
+  for (const sg of sgs) {
+    const filtered = rows.filter(r => r.tags.length === 0 || r.tags.includes(sg.nom))
+    result[sg.id] = sumRows(filtered)
+  }
+  return result
+}
+
+// Detect old-version group prefix "GroupName: …" and add it as a tag
+function migrateRowTags(row: SeanceRow, sgNoms: string[]): SeanceRow {
+  if (row.tags.length > 0 || !sgNoms.length) return row
+  const m = row.desc.match(/^([^:\n]+):\s/)
+  if (!m) return row
+  const name  = m[1].trim()
+  const match = sgNoms.find(n => n.toLowerCase() === name.toLowerCase())
+  if (!match) return row
+  return { ...row, tags: [match] }
 }
 
 function normalizeRow(r: unknown): SeanceRow {
@@ -80,6 +117,7 @@ function normalizeSession(raw: Record<string, unknown>): SeanceSession {
     theme:    String(raw.theme ?? ''),
     rows:     Array.isArray(raw.rows) ? raw.rows.map(normalizeRow) : [],
     volume:   Number(raw.volume ?? raw.total_distance ?? raw.total ?? 0),
+    volumes:  (raw.volumes && typeof raw.volumes === 'object' ? raw.volumes : {}) as VolumesMap,
     notes:    String(raw.notes ?? ''),
     savedAt:  raw.saved_at ? String(raw.saved_at) : undefined,
   }
@@ -240,7 +278,7 @@ function RowEditor({
               onChange={e => onDesc(e.target.value)}
               onKeyDown={handleKeyDown}
               rows={Math.max(2, (row.desc.match(/\n/g) || []).length + 1)}
-              placeholder="ex : 8×50 AEC1&#10;4×(100+50)…"
+              placeholder={"ex : 8×50 AEC1\n4×(100+50)…"}
             />
           )}
           {sousGroupes.length > 0 && (
@@ -322,21 +360,25 @@ function RowEditor({
 interface SeanceProps {
   initSeance?:     { date: string; pool: string } | null
   onInitConsumed?: () => void
+  dirtyCheckRef?:  React.MutableRefObject<((proceed: () => void) => void) | null>
 }
 
-export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
+export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef }: SeanceProps) {
   const { club, coach, groupeActif, sousGroupes, colors, showToast, updateClub } = useCoach()
 
-  const [sessions,    setSessions]    = useState<SeanceSession[]>([])
-  const [loading,     setLoading]     = useState(true)
-  const [view,        setView]        = useState<'list' | 'edit'>('list')
-  const [editing,     setEditing]     = useState<SeanceSession | null>(null)
-  const [readonly,    setReadonly]    = useState(false)
-  const [saving,      setSaving]      = useState(false)
-  const [confirm,     setConfirm]     = useState<{ msg: string; onOk: () => void } | null>(null)
-  const [emailMod,    setEmailMod]    = useState(false)
-  const [emailTo,     setEmailTo]     = useState('')
-  const [focusRowId,  setFocusRowId]  = useState<string | null>(null)
+  const [sessions,     setSessions]     = useState<SeanceSession[]>([])
+  const [loading,      setLoading]      = useState(true)
+  const [view,         setView]         = useState<'list' | 'edit'>('list')
+  const [editing,      setEditing]      = useState<SeanceSession | null>(null)
+  const [readonly,     setReadonly]     = useState(false)
+  const [saving,       setSaving]       = useState(false)
+  const [isDirty,      setIsDirty]      = useState(false)
+  const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null)
+  const [highlightId,  setHighlightId]  = useState<string | null>(null)
+  const [confirm,      setConfirm]      = useState<{ msg: string; onOk: () => void } | null>(null)
+  const [emailMod,     setEmailMod]     = useState(false)
+  const [emailTo,      setEmailTo]      = useState('')
+  const [focusRowId,   setFocusRowId]   = useState<string | null>(null)
 
   // Int settings from localStorage (old-version coach customisations)
   const intSettings = useMemo<IntSettings>(() => {
@@ -345,6 +387,19 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
   }, [club?.id, coach?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const clubThemes: string[] = club?.session_themes ?? []
+  const sgNoms = sousGroupes.map(sg => sg.nom)
+
+  // Register the leave-guard so CoachClient can call it on tab switch
+  useEffect(() => {
+    if (!dirtyCheckRef) return
+    dirtyCheckRef.current = (proceed) => {
+      if (isDirty && view === 'edit') {
+        setPendingLeave(() => proceed)
+      } else {
+        proceed()
+      }
+    }
+  }, [isDirty, view, dirtyCheckRef])
 
   // ── Load ───────────────────────────────────────────────────────────────────
 
@@ -356,11 +411,17 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
     fetch('/api/sessions?' + p)
       .then(r => r.ok ? r.json() : [])
       .then((data: unknown) => {
-        setSessions(Array.isArray(data) ? (data as Record<string, unknown>[]).map(normalizeSession) : [])
+        const sessions = Array.isArray(data)
+          ? (data as Record<string, unknown>[]).map(raw => {
+              const s = normalizeSession(raw)
+              return { ...s, rows: s.rows.map(r => migrateRowTags(r, sgNoms)) }
+            })
+          : []
+        setSessions(sessions)
       })
       .catch(() => {})
       .finally(() => setLoading(false))
-  }, [club, coach, groupeActif])
+  }, [club, coach, groupeActif]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { load() }, [load])
 
@@ -375,29 +436,43 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
   function openNew(date?: string, pool?: string) {
     setEditing(newSession(groupeActif?.id ?? null, date, pool))
     setReadonly(false)
+    setIsDirty(false)
     setView('edit')
   }
 
   function openEdit(s: SeanceSession) {
     setEditing({ ...s })
     setReadonly(false)
+    setIsDirty(false)
     setView('edit')
   }
 
   function backToList() {
     setView('list')
     setEditing(null)
+    setIsDirty(false)
     setFocusRowId(null)
+    setPendingLeave(null)
+  }
+
+  function requestBack() {
+    if (isDirty) {
+      setPendingLeave(() => backToList)
+    } else {
+      backToList()
+    }
   }
 
   // ── Session mutations ──────────────────────────────────────────────────────
 
   function patchSession(patch: Partial<SeanceSession>) {
     setEditing(e => e ? { ...e, ...patch } : e)
+    setIsDirty(true)
   }
 
   function updateRow(rowId: string, patch: Partial<SeanceRow>) {
     setEditing(e => e ? { ...e, rows: e.rows.map(r => r.id === rowId ? { ...r, ...patch } : r) } : e)
+    setIsDirty(true)
   }
 
   function handleDescChange(rowId: string, desc: string) {
@@ -430,16 +505,19 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
       return { ...e, rows }
     })
     setFocusRowId(nr.id)
+    setIsDirty(true)
   }
 
   function addRowAtEnd() {
     const nr = newRow()
     setEditing(e => e ? { ...e, rows: [...e.rows, nr] } : e)
     setFocusRowId(nr.id)
+    setIsDirty(true)
   }
 
   function deleteRow(rowId: string) {
     setEditing(e => e ? { ...e, rows: e.rows.filter(r => r.id !== rowId) } : e)
+    setIsDirty(true)
   }
 
   function toggleTag(rowId: string, tag: string) {
@@ -454,27 +532,35 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
   async function handleSave() {
     if (!editing || !club || !coach) return
     setSaving(true)
-    const vol   = sessionVolume(editing.rows)
-    const isNew = !sessions.find(s => s.id === editing.id)
+    const vol     = sessionVolume(editing.rows)
+    const volumes = computeVolumes(editing.rows, sousGroupes, intSettings)
+    const isNew   = !sessions.find(s => s.id === editing.id)
     const session = {
       ...editing,
       volume:   vol,
+      volumes,
       savedAt:  new Date().toISOString(),
       groupeId: groupeActif?.id ?? editing.groupeId,
     }
     try {
+      const { data: { session: authSession } } = await (await import('@/lib/supabase')).sb.auth.getSession()
+      const token = authSession?.access_token
       const res = await fetch('/api/sessions', {
         method:  isNew ? 'POST' : 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
         body:    JSON.stringify({ clubId: club.id, coachId: coach.id, session }),
       })
       if (!res.ok) throw new Error(await res.text())
       const saved = normalizeSession(await res.json())
       setSessions(prev => isNew ? [saved, ...prev] : prev.map(s => s.id === saved.id ? saved : s))
-      setEditing(saved)
+      setIsDirty(false)
       showToast('Séance enregistrée ✓')
+      // Return to list and highlight the saved card for 2 s
+      setHighlightId(saved.id)
+      backToList()
+      setTimeout(() => setHighlightId(null), 2000)
     } catch (e) {
-      showToast('Erreur d\'enregistrement')
+      showToast('Erreur : ' + (e instanceof Error ? e.message : 'enregistrement impossible'))
       console.error(e)
     } finally {
       setSaving(false)
@@ -514,11 +600,14 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
     if (!club || !theme.trim()) return
     const newThemes = [...clubThemes, theme.trim()]
     try {
-      await fetch('/api/clubs', {
+      const { data: { session: authSession } } = await (await import('@/lib/supabase')).sb.auth.getSession()
+      const token = authSession?.access_token
+      const res = await fetch('/api/clubs', {
         method:  'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
         body:    JSON.stringify({ id: club.id, session_themes: newThemes }),
       })
+      if (!res.ok) throw new Error(await res.text())
       updateClub({ session_themes: newThemes })
       showToast(`Thème "${theme.trim()}" enregistré ✓`)
     } catch {
@@ -555,7 +644,19 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
         return `${i + 1}. ${r.desc.replace(/\n/g, ' / ')}${d ? ` (${fmtDist(d)})` : ''}${ints ? `  [${ints}]` : ''}${r.tags.length ? ` #${r.tags.join(' #')}` : ''}`
       }),
       '',
-      `Volume total : ${fmtDist(sessionVolume(editing.rows))}`,
+      ...(() => {
+        const vols = computeVolumes(editing.rows, sousGroupes, intSettings)
+        if (sousGroupes.length === 0) {
+          const e = vols._all ?? { total: 0 }
+          const ints = intSettings.keys.filter(k => (e as Record<string,number>)[k]).map(k => `${intSettings.labels[k]} ${fmtDist((e as Record<string,number>)[k])}`).join(' · ')
+          return [`Volume total : ${fmtDist(e.total)}${ints ? '  ' + ints : ''}`]
+        }
+        return sousGroupes.map(sg => {
+          const e = vols[sg.id] ?? { total: 0 }
+          const ints = intSettings.keys.filter(k => (e as Record<string,number>)[k]).map(k => `${intSettings.labels[k]} ${fmtDist((e as Record<string,number>)[k])}`).join(' · ')
+          return `${sg.nom} : ${fmtDist(e.total)}${ints ? '  ' + ints : ''}`
+        })
+      })(),
       editing.notes ? `\nNotes : ${editing.notes}` : '',
     ].filter(Boolean).join('\n')
   }, [editing, intSettings])
@@ -583,14 +684,27 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
 
   const volume = useMemo(() => editing ? sessionVolume(editing.rows) : 0, [editing])
 
-  const intTotals = useMemo<Partial<Record<IntKey, number>>>(() => {
-    if (!editing) return {}
-    return intSettings.keys.reduce((acc, k) => {
-      const v = editing.rows.reduce((s, r) => s + effectiveInt(r, k), 0)
-      if (v > 0) acc[k] = v
-      return acc
-    }, {} as Partial<Record<IntKey, number>>)
-  }, [editing, intSettings])
+  const liveVolumes = useMemo(
+    () => editing ? computeVolumes(editing.rows, sousGroupes, intSettings) : {} as VolumesMap,
+    [editing, sousGroupes, intSettings]
+  )
+
+  const { sousGroupeActif } = useCoach()
+
+  // Volume bar data: filtered to active sous-groupe, or all sous-groupes if none selected
+  const displayVolumes: { label: string; entry: VolumeEntry }[] = useMemo(() => {
+    if (sousGroupes.length === 0) {
+      return [{ label: 'Total', entry: liveVolumes._all ?? { total: volume } }]
+    }
+    if (sousGroupeActif) {
+      const entry = liveVolumes[sousGroupeActif.id] ?? { total: 0 }
+      return [{ label: sousGroupeActif.nom, entry }]
+    }
+    return sousGroupes.map(sg => ({
+      label: sg.nom,
+      entry: liveVolumes[sg.id] ?? { total: 0 },
+    }))
+  }, [liveVolumes, sousGroupes, sousGroupeActif, volume])
 
   const isSaved = !!editing && sessions.some(s => s.id === editing.id)
 
@@ -609,8 +723,26 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
         <p className={styles.muted}>Aucune séance — cliquez sur «&nbsp;+ Nouvelle séance&nbsp;» pour commencer.</p>
       ) : (
         <div className={styles.sessionList}>
-          {sessions.map(s => (
-            <div key={s.id} className={styles.sessionCard} onClick={() => openEdit(s)}>
+          {sessions.map(s => {
+            // Volume to display: active sous-groupe's share, or total
+            let cardVol: string
+            if (sousGroupeActif && s.volumes?.[sousGroupeActif.id] != null) {
+              cardVol = fmtDist(s.volumes[sousGroupeActif.id].total)
+            } else if (sousGroupes.length > 0 && s.volumes) {
+              const parts = sousGroupes.map(sg => {
+                const e = s.volumes?.[sg.id]
+                return e ? `${sg.nom} ${fmtDist(e.total)}` : null
+              }).filter(Boolean)
+              cardVol = parts.length ? parts.join(' · ') : fmtDist(s.volume || sessionVolume(s.rows))
+            } else {
+              cardVol = fmtDist(s.volume || sessionVolume(s.rows))
+            }
+            return (
+            <div
+              key={s.id}
+              className={`${styles.sessionCard} ${highlightId === s.id ? styles.sessionCardHighlight : ''}`}
+              onClick={() => openEdit(s)}
+            >
               <div className={styles.cardTop}>
                 <span className={styles.cardDate}>{formatFr(s.date)}</span>
                 <span className={styles.cardPool}>{s.pool}</span>
@@ -619,10 +751,11 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
               </div>
               <div className={styles.cardName}>{s.name || <em className={styles.muted}>Sans titre</em>}</div>
               <div className={styles.cardMeta}>
-                {s.rows.length} bloc{s.rows.length > 1 ? 's' : ''} · {fmtDist(s.volume || sessionVolume(s.rows))}
+                {s.rows.length} bloc{s.rows.length > 1 ? 's' : ''} · {cardVol}
               </div>
             </div>
-          ))}
+            )
+          })}
         </div>
       )}
     </div>
@@ -638,7 +771,7 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
     <div className={styles.root}>
       {/* Back + title */}
       <div className={styles.editorNav}>
-        <button className={styles.backBtn} type="button" onClick={backToList}>← Retour</button>
+        <button className={styles.backBtn} type="button" onClick={requestBack}>← Retour</button>
         <span className={styles.editorTitle}>
           {readonly ? 'Séance' : (isSaved ? 'Modifier la séance' : 'Nouvelle séance')}
         </span>
@@ -753,15 +886,23 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
         )}
       </div>
 
-      {/* Volume summary */}
+      {/* Volume summary — per sous-groupe when applicable */}
       <div className={styles.volumeBar}>
-        <span className={styles.volLabel}>Volume total</span>
-        <span className={styles.volTotal}>{fmtDist(volume)}</span>
-        {intSettings.keys.map(k => intTotals[k] ? (
-          <span key={k} className={styles.intBadge} style={{ color: INT_COLORS[k], background: INT_BG[k] }}>
-            {intSettings.labels[k]}: {fmtDist(intTotals[k]!)}
-          </span>
-        ) : null)}
+        {displayVolumes.map(({ label, entry }) => (
+          <div key={label} className={styles.volGroup}>
+            {displayVolumes.length > 1 && <span className={styles.volGroupLabel}>{label}</span>}
+            {displayVolumes.length === 1 && <span className={styles.volLabel}>{label}</span>}
+            <span className={styles.volTotal}>{fmtDist(entry.total)}</span>
+            {intSettings.keys.map(k => {
+              const v = (entry as Record<string, number>)[k]
+              return v ? (
+                <span key={k} className={styles.intBadge} style={{ color: INT_COLORS[k], background: INT_BG[k] }}>
+                  {intSettings.labels[k]}: {fmtDist(v)}
+                </span>
+              ) : null
+            })}
+          </div>
+        ))}
       </div>
 
       {/* Notes */}
@@ -799,6 +940,35 @@ export default function Seance({ initSeance, onInitConsumed }: SeanceProps) {
           <button className={styles.btnDanger} type="button" onClick={handleDelete}>Supprimer</button>
         )}
       </div>
+
+      {/* Unsaved-changes modal */}
+      {pendingLeave && (
+        <div className={styles.overlay} onClick={() => setPendingLeave(null)}>
+          <div className={styles.modal} onClick={e => e.stopPropagation()}>
+            <h3 className={styles.modalTitle}>Modifications non enregistrées</h3>
+            <p className={styles.modalMsg}>Voulez-vous enregistrer avant de quitter ?</p>
+            <div className={styles.modalActions}>
+              <button className={styles.btnPrimary} type="button" style={{ background: colors.c1 }}
+                disabled={saving}
+                onClick={async () => {
+                  const leave = pendingLeave
+                  setPendingLeave(null)
+                  await handleSave()
+                  leave()
+                }}>
+                Enregistrer et quitter
+              </button>
+              <button className={styles.btnOutline} type="button"
+                onClick={() => { const l = pendingLeave; setPendingLeave(null); l() }}>
+                Quitter sans enregistrer
+              </button>
+              <button className={styles.btnOutline} type="button" onClick={() => setPendingLeave(null)}>
+                Annuler
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Confirm modal */}
       {confirm && (

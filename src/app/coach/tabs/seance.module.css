@@ -38,6 +38,11 @@
   transition: box-shadow .15s;
 }
 .sessionCard:hover { box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+.sessionCardHighlight {
+  background: color-mix(in srgb, var(--c1) 8%, var(--card));
+  border-color: var(--c1);
+  transition: background .4s, border-color .4s;
+}
 
 .cardTop {
   display: flex;
@@ -399,6 +404,26 @@
 }
 
 .volLabel { font-size: .8rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+
+.volGroup {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .3rem;
+  padding: .1rem .5rem .1rem 0;
+  border-right: 1px solid var(--border);
+}
+.volGroup:last-child { border-right: none; }
+
+.volGroupLabel {
+  font-size: .78rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: .03em;
+  margin-right: .15rem;
+  white-space: nowrap;
+}
 
 .volTotal { font-size: 1.1rem; font-weight: 700; color: var(--text); margin-right: .25rem; }
 
