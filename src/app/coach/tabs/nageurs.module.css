@@ -542,18 +542,35 @@
 
 .dateArrow:disabled { opacity: 0.3; cursor: not-allowed; }
 
-.dateLabel {
+.dateLabelWrap {
   flex: 1;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+.dateLabel {
   text-align: center;
-  background: none;
-  border: none;
   font-family: 'DM Sans', var(--font-dm), sans-serif;
   font-size: 0.84rem;
   font-weight: 600;
   color: var(--text);
-  cursor: pointer;
-  min-width: 0;
   padding: 0;
+  user-select: none;
+  pointer-events: none;
+}
+
+.dateInputOverlay {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  font-size: 16px; /* prevents iOS zoom */
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
 }
 
 .dateHiddenInput {
@@ -731,6 +748,33 @@
 .eventLastDate {
   color: var(--muted);
   margin-left: auto;
+}
+
+/* ── Perf modal ── */
+.perfModalList {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.perfModalRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.84rem;
+}
+
+.perfModalRow:last-child { border-bottom: none; }
+
+.perfModalDate { color: var(--muted); }
+
+.perfModalTime {
+  font-weight: 800;
+  color: var(--c1);
 }
 
 /* ── Delete modal content ── */

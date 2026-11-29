@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef } from 'react'
+import { useState } from 'react'
 import { useCoach } from '@/lib/coach-context'
 import { getToken } from '@/lib/supabase'
 import type { Nageur, HrvEntry, PoidsEntry, Perf, Groupe } from '@/lib/types'
@@ -79,8 +79,6 @@ export default function Nageurs() {
     return acc
   }, {})
 
-  const dateInputRef = useRef<HTMLInputElement>(null)
-
   // ── Drawer ──
   const [selected,     setSelected]     = useState<Nageur | null>(null)
   const [tiroirOpen,   setTiroirOpen]   = useState(false)
@@ -94,7 +92,7 @@ export default function Nageurs() {
   const [openHrv,       setOpenHrv]       = useState(false)
   const [openPoids,     setOpenPoids]     = useState(false)
   const [openPerfs,     setOpenPerfs]     = useState(false)
-  const [openPerfEvent, setOpenPerfEvent] = useState<string | null>(null)
+  const [perfModal,     setPerfModal]     = useState<{ label: string; times: Perf[] } | null>(null)
 
   // ── Edit name ──
   const [editOpen,   setEditOpen]   = useState(false)
@@ -120,7 +118,7 @@ export default function Nageurs() {
     setSelectedDate(null)
     setHrv(null); setPoids(null); setPerfs(null)
     setOpenHrv(true); setOpenPoids(true); setOpenPerfs(true)
-    setOpenPerfEvent(null)
+    setPerfModal(null)
     setEditOpen(false); setEditErr(''); setConfirmDel(false)
     setEditPrenom(n.prenom); setEditNom(n.nom)
     fetchData(n)
@@ -140,6 +138,15 @@ export default function Nageurs() {
       if (prev === null || prev >= todayLocal()) return prev
       return addDays(prev, 1)
     })
+  }
+
+  function openPerfModal(p: Perf) {
+    if (!perfs) return
+    const key   = eventKey(p)
+    const times = perfs
+      .filter(x => eventKey(x) === key && x.date && x.temps)
+      .sort((a, b) => b.date.localeCompare(a.date))
+    setPerfModal({ label: eventLabel(p), times })
   }
 
   async function fetchData(n: Nageur) {
@@ -330,6 +337,12 @@ export default function Nageurs() {
       })()
     : null
 
+  const perfModalChartData = perfModal
+    ? [...perfModal.times]
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .map(p => ({ date: p.date.slice(0, 10), value: timeToSec(p.temps) }))
+    : []
+
   return (
     <div className={styles.root}>
       {/* ── Swimmer grid ── */}
@@ -434,27 +447,24 @@ export default function Nageurs() {
             {/* Date selector */}
             <div className={styles.dateSel}>
               <button className={styles.dateArrow} onClick={prevDay} title="Jour précédent">←</button>
-              <button
-                className={styles.dateLabel}
-                onClick={() => dateInputRef.current?.showPicker?.() ?? dateInputRef.current?.click()}
-                title="Choisir une date"
-              >
-                {isOverview ? "Vue d'ensemble" : formatFr(selectedDate)}
-              </button>
+              <div className={styles.dateLabelWrap}>
+                <span className={styles.dateLabel}>
+                  {isOverview ? "Vue d'ensemble" : formatFr(selectedDate)}
+                </span>
+                <input
+                  type="date"
+                  className={styles.dateInputOverlay}
+                  value={selectedDate ?? ''}
+                  max={todayLocal()}
+                  onChange={e => { if (e.target.value) setSelectedDate(e.target.value) }}
+                />
+              </div>
               <button
                 className={styles.dateArrow}
                 onClick={nextDay}
                 disabled={isOverview || selectedDate! >= todayLocal()}
                 title="Jour suivant"
               >→</button>
-              <input
-                ref={dateInputRef}
-                type="date"
-                className={styles.dateHiddenInput}
-                value={selectedDate ?? ''}
-                max={todayLocal()}
-                onChange={e => { if (e.target.value) setSelectedDate(e.target.value) }}
-              />
               {!isOverview && (
                 <button className={styles.dateTodayBtn} onClick={() => setSelectedDate(null)}>
                   ← Vue d&apos;ensemble
@@ -614,29 +624,22 @@ export default function Nageurs() {
                   {perfs === null ? (
                     <p className={styles.loadingText}>Chargement…</p>
                   ) : isOverview ? (
-                    // ── Overview: event list with best + last + expandable chart ──
+                    // ── Overview: event list with best + last, clic → modale ──
                     !perfEventMap || perfEventMap.size === 0 ? (
                       <p className={styles.muted}>Aucune donnée</p>
                     ) : (
                       <ul className={styles.eventList}>
                         {Array.from(perfEventMap.entries()).map(([key, ps]) => {
-                          const best  = bestPerf(ps)
-                          const last  = lastPerf(ps)
-                          const chart = ps
-                            .filter(p => p.date && p.temps)
-                            .map(p => ({ date: p.date.slice(0, 10), value: timeToSec(p.temps) }))
-                            .sort((a, b) => a.date.localeCompare(b.date))
+                          const best = bestPerf(ps)
+                          const last = lastPerf(ps)
                           return (
                             <li key={key} className={styles.eventItem}>
                               <button
                                 className={styles.eventHdr}
-                                onClick={() => setOpenPerfEvent(v => v === key ? null : key)}
+                                onClick={() => openPerfModal(ps[0])}
                               >
                                 <span className={styles.eventName}>{eventLabel(ps[0])}</span>
                                 <span className={styles.eventBest}>{best?.temps ?? '—'}</span>
-                                {chart.length >= 2 && (
-                                  <span className={styles.chevron}>{openPerfEvent === key ? '▲' : '▼'}</span>
-                                )}
                               </button>
                               {last && last !== best && (
                                 <div className={styles.eventLastRow}>
@@ -644,16 +647,6 @@ export default function Nageurs() {
                                   <span className={styles.eventLastTime}>{last.temps}</span>
                                   <span className={styles.eventLastDate}>{formatFr(last.date)}</span>
                                 </div>
-                              )}
-                              {openPerfEvent === key && chart.length >= 2 && (
-                                <MiniGraphe
-                                  data={chart}
-                                  color={colors.c1}
-                                  invertY
-                                  formatY={secsToLabel}
-                                  onPointClick={d => setSelectedDate(d)}
-                                  height={100}
-                                />
                               )}
                             </li>
                           )
@@ -669,10 +662,13 @@ export default function Nageurs() {
                         {/* Perfs done on this day */}
                         {perfsOnDay.map((p, i) => (
                           <li key={'d' + i} className={styles.eventItem}>
-                            <div className={styles.eventHdr}>
+                            <button
+                              className={styles.eventHdr}
+                              onClick={() => openPerfModal(p)}
+                            >
                               <span className={styles.eventName}>{eventLabel(p)}</span>
                               <span className={styles.eventBest}>{p.temps}</span>
-                            </div>
+                            </button>
                           </li>
                         ))}
                         {/* Best-at-or-before for events NOT done today */}
@@ -683,16 +679,19 @@ export default function Nageurs() {
                             if (!best) return null
                             return (
                               <li key={'b' + key} className={styles.eventItem}>
-                                <div className={styles.eventHdr}>
+                                <button
+                                  className={styles.eventHdr}
+                                  onClick={() => openPerfModal(best)}
+                                >
                                   <span className={styles.eventName}>{eventLabel(best)}</span>
                                   <span className={styles.eventBest}>{best.temps}</span>
-                                </div>
+                                </button>
                                 {best.date.slice(0, 10) < selectedDate! && (
                                   <button
                                     className={styles.lastValDate}
-                                    onClick={() => setSelectedDate(best!.date.slice(0, 10))}
+                                    onClick={() => setSelectedDate(best.date.slice(0, 10))}
                                   >
-                                    mesuré le {formatFr(best.date)}
+                                    {formatFr(best.date)}
                                   </button>
                                 )}
                               </li>
@@ -728,6 +727,40 @@ export default function Nageurs() {
             {deleting ? '…' : 'Supprimer'}
           </Bouton>
         </div>
+      </Modale>
+
+      {/* ── Perf detail modal ── */}
+      <Modale
+        open={!!perfModal}
+        onClose={() => setPerfModal(null)}
+        title={perfModal?.label ?? ''}
+      >
+        {perfModal && (
+          <>
+            {perfModalChartData.length >= 2 ? (
+              <MiniGraphe
+                data={perfModalChartData}
+                color={colors.c1}
+                invertY
+                formatY={secsToLabel}
+                onPointClick={d => { setSelectedDate(d); setPerfModal(null) }}
+                height={150}
+              />
+            ) : (
+              <p className={styles.muted} style={{ marginBottom: 12 }}>
+                Pas encore assez de données pour une courbe.
+              </p>
+            )}
+            <ul className={styles.perfModalList}>
+              {perfModal.times.map((p, i) => (
+                <li key={i} className={styles.perfModalRow}>
+                  <span className={styles.perfModalDate}>{formatFr(p.date)}</span>
+                  <span className={styles.perfModalTime}>{p.temps}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </Modale>
     </div>
   )
