@@ -2,11 +2,11 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useCoach } from '@/lib/coach-context'
-import { INT_COLORS, INT_BG, loadIntSettings, parseBlock } from '@/lib/intensites'
+import { INT_COLORS, INT_BG, loadIntSettings } from '@/lib/intensites'
 import type { IntKey, IntSettings } from '@/lib/intensites'
 import {
-  normalizeSession, migrateRowTags, sessionVolume, effectiveInt,
-  getRange, inRange, sumIntAll, uid, computeVolumes,
+  normalizeSessionFull, sessionVolume, effectiveInt,
+  getRange, inRange, sumIntAll, uid,
 } from '@/lib/sessionUtils'
 import type { SeanceSession, VolumeEntry } from '@/lib/sessionUtils'
 import { formatFr } from '@/lib/dates'
@@ -69,23 +69,9 @@ export default function Historique({ onOpenSeance }: HistoriqueProps) {
       .then(r => r.ok ? r.json() : [])
       .then((data: unknown) => {
         const ss = Array.isArray(data)
-          ? (data as Record<string, unknown>[]).map(raw => {
-              const s = normalizeSession(raw)
-              const withTags = { ...s, rows: s.rows.map(r => migrateRowTags(r, sgNoms)) }
-              const all = withTags.volumes?._all
-              const sumInts = all
-                ? intSettings.keys.reduce((acc, k) => acc + ((all as Record<string, number>)[k] ?? 0), 0)
-                : 0
-              if (!all || (all.total > 0 && sumInts === 0)) {
-                const rows = withTags.rows.map(r => {
-                  if (r.manualInt !== null) return r
-                  const { dist, ints } = parseBlock(r.desc, { labels: intSettings.labels })
-                  return { ...r, dist, AEC1: ints.AEC1, AEC2: ints.AEC2, AEC3: ints.AEC3, ANC: ints.ANC, ANP: ints.ANP, AEP: ints.AEP }
-                })
-                return { ...withTags, rows, volumes: computeVolumes(rows, sousGroupes, intSettings) }
-              }
-              return withTags
-            })
+          ? (data as Record<string, unknown>[]).map(raw =>
+              normalizeSessionFull(raw, sgNoms, sousGroupes, intSettings)
+            )
           : []
         setSessions(ss)
       })

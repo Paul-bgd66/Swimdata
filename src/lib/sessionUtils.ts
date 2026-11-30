@@ -1,4 +1,4 @@
-import { parseDistFromDesc } from '@/lib/intensites'
+import { parseDistFromDesc, parseBlock } from '@/lib/intensites'
 import type { IntKey, IntSettings } from '@/lib/intensites'
 import { todayLocal, toLocalISO } from '@/lib/dates'
 
@@ -125,13 +125,42 @@ export function migrateRowTags(row: SeanceRow, sgNoms: string[]): SeanceRow {
   return { ...row, tags: [match] }
 }
 
+// ── Normalize + recompute volumes in one pass ─────────────────────────────────
+// Shared by Historique and TableauDeBord to avoid duplication.
+export function normalizeSessionFull(
+  raw:        Record<string, unknown>,
+  sgNoms:     string[],
+  sousGroupes: { id: string; nom: string }[],
+  is:         IntSettings,
+): SeanceSession {
+  const s        = normalizeSession(raw)
+  const withTags = { ...s, rows: s.rows.map(r => migrateRowTags(r, sgNoms)) }
+  const all      = withTags.volumes?._all
+  const sumInts  = all
+    ? is.keys.reduce((acc, k) => acc + ((all as Record<string, number>)[k] ?? 0), 0)
+    : 0
+  if (!all || (all.total > 0 && sumInts === 0)) {
+    const rows = withTags.rows.map(r => {
+      if (r.manualInt !== null) return r
+      const { dist, ints } = parseBlock(r.desc, { labels: is.labels })
+      return { ...r, dist, AEC1: ints.AEC1, AEC2: ints.AEC2, AEC3: ints.AEC3, ANC: ints.ANC, ANP: ints.ANP, AEP: ints.AEP }
+    })
+    return { ...withTags, rows, volumes: computeVolumes(rows, sousGroupes, is) }
+  }
+  return withTags
+}
+
 // ── Date range helpers ─────────────────────────────────────────────────────────
 
-export type PeriodFilter = 'all' | 'week' | 'month' | 'season' | 'custom'
+export type PeriodFilter = 'all' | 'day' | 'week' | 'month' | 'season' | 'custom'
 
 export function getRange(period: Exclude<PeriodFilter, 'custom'>): { from: string | null; to: string | null } {
   if (period === 'all') return { from: null, to: null }
   const now = new Date()
+  if (period === 'day') {
+    const d = toLocalISO(now)
+    return { from: d, to: d }
+  }
   if (period === 'week') {
     const day = now.getDay() || 7
     const mon = new Date(now); mon.setDate(now.getDate() - (day - 1))
@@ -158,6 +187,26 @@ export function inRange(date: string, from: string | null, to: string | null): b
 
 export function sumKm(sessions: SeanceSession[]): number {
   return sessions.reduce((s, sess) => s + (sess.volume || sessionVolume(sess.rows)), 0)
+}
+
+// Sum km across sessions for a specific sous-groupe (or _all when omitted).
+export function sumKmSg(sessions: SeanceSession[], sousGroupeId?: string | null): number {
+  return sessions.reduce((s, sess) => {
+    const e = sousGroupeId ? sess.volumes?.[sousGroupeId] : sess.volumes?._all
+    return s + (e?.total ?? sess.volume ?? sessionVolume(sess.rows))
+  }, 0)
+}
+
+// Sum km per sous-groupe for a list of sessions (returns a map { sgId → km }).
+export function sumKmBySg(
+  sessions: SeanceSession[],
+  sousGroupes: { id: string }[]
+): Record<string, number> {
+  const r: Record<string, number> = {}
+  for (const sg of sousGroupes) {
+    r[sg.id] = sessions.reduce((s, sess) => s + (sess.volumes?.[sg.id]?.total ?? 0), 0)
+  }
+  return r
 }
 
 // Sum intensities across sessions, respecting sous-groupe filter when provided.
