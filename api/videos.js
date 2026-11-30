@@ -8,8 +8,8 @@ import { createClient } from '@supabase/supabase-js';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
 };
 
 function json(res, status, body) {
@@ -52,7 +52,7 @@ export default async function handler(req) {
 
     const { data, error } = await supabase()
       .from('videos')
-      .select('id, swimmer_id, swimmer_prenom, swimmer_nom, name, date, type, notes, storage_path, annotations')
+      .select('id, swimmer_id, swimmer_prenom, swimmer_nom, name, title, date, type, mime, notes, storage_path, annotations')
       .eq('club_id', clubId)
       .eq('coach_id', coachId)
       .order('date', { ascending: false });
@@ -67,13 +67,15 @@ export default async function handler(req) {
       const sid = row.swimmer_id;
       if (!map[sid]) map[sid] = { id: sid, prenom: row.swimmer_prenom, nom: row.swimmer_nom, videos: [] };
       map[sid].videos.push({
-        id: row.id,
-        name: row.name,
-        date: row.date,
-        type: row.type,
-        notes: row.notes || '',
+        id:           row.id,
+        name:         row.name,
+        title:        row.title || row.name,
+        date:         row.date,
+        type:         row.type,
+        mime:         row.mime || '',
+        notes:        row.notes || '',
         storage_path: row.storage_path,
-        annotations: row.annotations || [],
+        annotations:  row.annotations || [],
       });
     });
 
@@ -85,24 +87,26 @@ export default async function handler(req) {
     let body;
     try { body = await req.json(); } catch { return json(null, 400, { error: 'Invalid JSON' }); }
     const { clubId: cid, coachId: coid, swimmerId, swimmerPrenom, swimmerNom,
-            videoId, name, date, type, notes, storagePath, annotations } = body;
+            videoId, name, title, date, type, mime, notes, storagePath, annotations } = body;
     if (!cid || !coid || !swimmerId || !videoId || !storagePath) {
       return json(null, 400, { error: 'clubId, coachId, swimmerId, videoId, storagePath required' });
     }
 
     const { error } = await supabase().from('videos').insert({
-      id: videoId,
-      club_id: cid,
-      coach_id: coid,
-      swimmer_id: swimmerId,
+      id:            videoId,
+      club_id:       cid,
+      coach_id:      coid,
+      swimmer_id:    swimmerId,
       swimmer_prenom: swimmerPrenom || '',
-      swimmer_nom: swimmerNom || '',
-      name: name || '',
-      date: date || new Date().toISOString().slice(0, 10),
-      type: type || 'video/mp4',
-      notes: notes || '',
-      storage_path: storagePath,
-      annotations: annotations || [],
+      swimmer_nom:   swimmerNom || '',
+      name:          name || title || '',
+      title:         title || name || '',
+      date:          date || new Date().toISOString().slice(0, 10),
+      type:          type || 'coach',
+      mime:          mime || '',
+      notes:         notes || '',
+      storage_path:  storagePath,
+      annotations:   annotations || [],
     });
 
     if (error) {
@@ -132,6 +136,41 @@ export default async function handler(req) {
       if (storageErr) console.error('[videos DELETE storage]', JSON.stringify(storageErr));
     }
 
+    return json(null, 200, { ok: true });
+  }
+
+  // ── PATCH title / notes / annotations ─────────────────────────────────────
+  if (req.method === 'PATCH') {
+    const auth  = req.headers.get('Authorization') || '';
+    const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+    if (!token) return json(null, 401, { error: 'Authorization required' });
+
+    const { data: { user }, error: authErr } = await supabase().auth.getUser(token);
+    if (authErr || !user) return json(null, 401, { error: 'Invalid token' });
+
+    let body;
+    try { body = await req.json(); } catch { return json(null, 400, { error: 'Invalid JSON' }); }
+    const { clubId: cid, coachId: coid, videoId, title, notes, annotations } = body || {};
+    if (!cid || !coid || !videoId) return json(null, 400, { error: 'clubId, coachId, videoId required' });
+
+    const { data: coachRow, error: coachErr } = await supabase()
+      .from('coaches')
+      .select('club_id')
+      .or(`user_id.eq.${user.id},id.eq.${user.id}`)
+      .eq('club_id', cid)
+      .maybeSingle();
+    if (coachErr || !coachRow) return json(null, 403, { error: 'Not a coach of this club' });
+
+    const patch = {};
+    if (title       !== undefined) { patch.title = title; patch.name = title; }
+    if (notes       !== undefined) patch.notes       = notes;
+    if (annotations !== undefined) patch.annotations = annotations;
+    if (!Object.keys(patch).length) return json(null, 400, { error: 'Nothing to update' });
+
+    const { error } = await supabase()
+      .from('videos').update(patch)
+      .eq('id', videoId).eq('club_id', cid).eq('coach_id', coid);
+    if (error) return json(null, 500, { error: error.message });
     return json(null, 200, { ok: true });
   }
 

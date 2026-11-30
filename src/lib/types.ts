@@ -58,16 +58,25 @@ export interface Perf {
   note?: string
 }
 
+export interface VideoAnnotation {
+  id:   string
+  t:    number   // secondes
+  text: string
+}
+
 export interface VideoEntry {
-  id: string
-  swimmer_id?: string
-  name?: string
-  date?: string
-  type?: string
-  notes?: string
-  storage_path?: string
+  id:             string
+  swimmer_id?:    string
+  name?:          string
+  title?:         string
+  date?:          string
+  type?:          string   // 'coach' | 'swimmer' | 'swimmer-upload' (legacy)
+  mime?:          string
+  notes?:         string
+  storage_path?:  string
   swimmer_prenom?: string
-  swimmer_nom?: string
+  swimmer_nom?:   string
+  annotations?:   VideoAnnotation[]
 }
 
 export interface HrvEntry {
