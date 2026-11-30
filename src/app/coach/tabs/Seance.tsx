@@ -4,47 +4,21 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useCoach } from '@/lib/coach-context'
 import {
   INT_KEYS, INT_LABELS, INT_COLORS, INT_BG,
-  parseDistFromDesc, parseBlock, loadIntSettings,
+  parseBlock, loadIntSettings,
 } from '@/lib/intensites'
 import type { IntKey, IntSettings } from '@/lib/intensites'
 import { todayLocal, formatFr } from '@/lib/dates'
 import { fmtDist } from '@/lib/helpers'
+import {
+  uid, effectiveDist, effectiveInt, sessionVolume, computeVolumes,
+  normalizeRow, normalizeSession, migrateRowTags,
+} from '@/lib/sessionUtils'
+import type { SeanceRow, SeanceSession, VolumeEntry, VolumesMap } from '@/lib/sessionUtils'
+import { generatePrintHTML, buildEmailText, exportSingleSessionXlsx } from '@/lib/seance-export'
 import styles from './seance.module.css'
-
-// ── Types ─────────────────────────────────────────────────────────────────────
-
-interface SeanceRow {
-  id:         string
-  desc:       string        // multi-line block; each \n-separated line = one series
-  dist:       number        // sum of all lines' distances
-  manualDist: number | null
-  manualInt:  Partial<Record<IntKey, number>> | null
-  AEC1: number; AEC2: number; AEC3: number
-  ANC:  number; ANP:  number; AEP:  number
-  tags:       string[]
-}
-
-type VolumeEntry = { total: number } & Partial<Record<IntKey, number>>
-type VolumesMap  = Record<string, VolumeEntry>  // "_all" | sousGroupeId → entry
-
-interface SeanceSession {
-  id:       string
-  groupeId: string | null
-  name:     string
-  date:     string
-  pool:     string
-  unit:     'm' | 'yards'
-  theme:    string
-  rows:     SeanceRow[]
-  volume:   number
-  volumes:  VolumesMap
-  notes:    string
-  savedAt?: string
-}
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36)
 const POOLS = ['50m', '25m']
 
 function newRow(): SeanceRow {
@@ -53,133 +27,6 @@ function newRow(): SeanceRow {
 
 function newSession(groupeId: string | null, date?: string, pool?: string): SeanceSession {
   return { id: uid(), groupeId, name: '', date: date || todayLocal(), pool: pool || '50m', unit: 'm', theme: '', rows: [newRow()], volume: 0, volumes: {}, notes: '' }
-}
-
-function computeVolumes(
-  rows: SeanceRow[],
-  sgs: { id: string; nom: string }[],
-  is: IntSettings
-): VolumesMap {
-  function sumRows(rs: SeanceRow[]): VolumeEntry {
-    const total = rs.reduce((s, r) => s + effectiveDist(r), 0)
-    const byInt: Partial<Record<IntKey, number>> = {}
-    for (const k of is.keys) {
-      const v = rs.reduce((s, r) => s + effectiveInt(r, k), 0)
-      if (v > 0) byInt[k] = v
-    }
-    return { total, ...byInt }
-  }
-  const result: VolumesMap = { _all: sumRows(rows) }
-  for (const sg of sgs) {
-    const filtered = rows.filter(r => r.tags.length === 0 || r.tags.includes(sg.nom))
-    result[sg.id] = sumRows(filtered)
-  }
-  return result
-}
-
-// Detect old-version group prefix "GroupName: …" and add it as a tag
-function migrateRowTags(row: SeanceRow, sgNoms: string[]): SeanceRow {
-  if (row.tags.length > 0 || !sgNoms.length) return row
-  const m = row.desc.match(/^([^:\n]+):\s/)
-  if (!m) return row
-  const name  = m[1].trim()
-  const match = sgNoms.find(n => n.toLowerCase() === name.toLowerCase())
-  if (!match) return row
-  return { ...row, tags: [match] }
-}
-
-function normalizeRow(r: unknown): SeanceRow {
-  if (!r || typeof r !== 'object') return newRow()
-  const o = r as Record<string, unknown>
-  const desc = String(o.desc ?? o.description ?? '')
-  const dist  = typeof o.dist === 'number' ? o.dist : parseDistFromDesc(desc)
-  return {
-    id:         String(o.id ?? uid()),
-    desc,
-    dist,
-    manualDist: typeof o.manualDist === 'number' ? o.manualDist : null,
-    manualInt:  o.manualInt && typeof o.manualInt === 'object'
-      ? o.manualInt as Partial<Record<IntKey, number>> : null,
-    AEC1: Number(o.AEC1 ?? 0), AEC2: Number(o.AEC2 ?? 0), AEC3: Number(o.AEC3 ?? 0),
-    ANC:  Number(o.ANC  ?? 0), ANP:  Number(o.ANP  ?? 0), AEP:  Number(o.AEP  ?? 0),
-    tags: Array.isArray(o.tags) ? (o.tags as string[]) : [],
-  }
-}
-
-function normalizeSession(raw: Record<string, unknown>): SeanceSession {
-  return {
-    id:       String(raw.id ?? uid()),
-    groupeId: typeof raw.groupe_id === 'string' ? raw.groupe_id : null,
-    name:     String(raw.name ?? raw.titre ?? ''),
-    date:     String(raw.date ?? raw.session_date ?? todayLocal()),
-    pool:     String(raw.pool ?? '50m'),
-    unit:     raw.unit === 'yards' ? 'yards' : 'm',
-    theme:    String(raw.theme ?? ''),
-    rows:     Array.isArray(raw.rows) ? raw.rows.map(normalizeRow) : [],
-    volume:   Number(raw.volume ?? raw.total_distance ?? raw.total ?? 0),
-    volumes:  (raw.volumes && typeof raw.volumes === 'object' ? raw.volumes : {}) as VolumesMap,
-    notes:    String(raw.notes ?? ''),
-    savedAt:  raw.saved_at ? String(raw.saved_at) : undefined,
-  }
-}
-
-function effectiveDist(row: SeanceRow): number { return row.manualDist ?? row.dist }
-
-function effectiveInt(row: SeanceRow, k: IntKey): number {
-  return row.manualInt?.[k] ?? (row as unknown as Record<IntKey, number>)[k]
-}
-
-function sessionVolume(rows: SeanceRow[]): number {
-  return rows.reduce((s, r) => s + effectiveDist(r), 0)
-}
-
-function escHtml(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-}
-
-function generatePrintHTML(session: SeanceSession, groupeNom: string, is: IntSettings): string {
-  const { keys, labels } = is
-  const rowsHtml = session.rows.map((r, i) => {
-    const d    = effectiveDist(r)
-    const ints = keys.filter(k => effectiveInt(r, k) > 0)
-      .map(k => `${labels[k]}: ${effectiveInt(r, k)} m`).join(', ')
-    return `<tr>
-      <td>${i + 1}</td>
-      <td style="white-space:pre-line">${escHtml(r.desc)}</td>
-      <td>${d ? fmtDist(d) : '—'}</td>
-      <td>${escHtml(ints) || '—'}</td>
-      <td>${escHtml(r.tags.join(', ')) || '—'}</td>
-    </tr>`
-  }).join('\n')
-  const total = sessionVolume(session.rows)
-  const byInt = keys
-    .map(k => { const v = session.rows.reduce((s, r) => s + effectiveInt(r, k), 0); return v > 0 ? `${labels[k]} : ${fmtDist(v)}` : '' })
-    .filter(Boolean).join(' · ')
-  return `<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8">
-<title>${escHtml(session.name || 'Séance')}</title>
-<style>
-  body{font-family:system-ui,sans-serif;padding:2rem;color:#111;max-width:900px;margin:auto}
-  h1{font-size:1.4rem;margin:0 0 .4rem}
-  .meta{font-size:.9rem;color:#555;margin-bottom:1.2rem}
-  table{width:100%;border-collapse:collapse;margin-top:1rem}
-  th,td{padding:.4rem .6rem;border:1px solid #ddd;text-align:left;font-size:.88rem;vertical-align:top}
-  th{background:#f0f0f0;font-weight:600}
-  .total{margin-top:1rem;font-weight:600}
-  .ints{margin-top:.25rem;font-size:.85rem;color:#555}
-  .notes{margin-top:1rem;font-size:.9rem;color:#333}
-  @media print{body{padding:.5rem}}
-</style></head><body>
-<h1>${escHtml(session.name || 'Séance')}</h1>
-<div class="meta">
-  ${escHtml(formatFr(session.date))} · ${escHtml(session.pool)} · Groupe : ${escHtml(groupeNom)}
-  ${session.theme ? ` · Thème : ${escHtml(session.theme)}` : ''}
-</div>
-<table><thead><tr><th>#</th><th>Description</th><th>Distance</th><th>Intensités</th><th>Tags</th></tr></thead>
-<tbody>${rowsHtml}</tbody></table>
-<p class="total">Volume total : ${fmtDist(total)}</p>
-${byInt ? `<p class="ints">${escHtml(byInt)}</p>` : ''}
-${session.notes ? `<p class="notes">Notes : ${escHtml(session.notes)}</p>` : ''}
-</body></html>`
 }
 
 // ── RowEditor sub-component ───────────────────────────────────────────────────
@@ -358,12 +205,16 @@ function RowEditor({
 // ── Main component ────────────────────────────────────────────────────────────
 
 interface SeanceProps {
-  initSeance?:     { date: string; pool: string } | null
-  onInitConsumed?: () => void
-  dirtyCheckRef?:  React.MutableRefObject<((proceed: () => void) => void) | null>
+  initSeance?:            { date: string; pool: string } | null
+  onInitConsumed?:        () => void
+  dirtyCheckRef?:         React.MutableRefObject<((proceed: () => void) => void) | null>
+  initOpenSession?:       SeanceSession | null
+  initOpenReadonly?:      boolean
+  onOpenSessionConsumed?: () => void
+  onReturnToSource?:      () => void
 }
 
-export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef }: SeanceProps) {
+export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef, initOpenSession, initOpenReadonly, onOpenSessionConsumed, onReturnToSource }: SeanceProps) {
   const { club, coach, groupeActif, sousGroupes, colors, showToast, updateClub } = useCoach()
 
   const [sessions,     setSessions]     = useState<SeanceSession[]>([])
@@ -377,8 +228,9 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef }: Se
   const [highlightId,  setHighlightId]  = useState<string | null>(null)
   const [confirm,      setConfirm]      = useState<{ msg: string; onOk: () => void } | null>(null)
   const [emailMod,     setEmailMod]     = useState(false)
-  const [emailTo,      setEmailTo]      = useState('')
-  const [focusRowId,   setFocusRowId]   = useState<string | null>(null)
+  const [emailTo,             setEmailTo]             = useState('')
+  const [focusRowId,          setFocusRowId]          = useState<string | null>(null)
+  const [wasOpenedExternally, setWasOpenedExternally] = useState(false)
 
   // Int settings from localStorage (old-version coach customisations)
   const intSettings = useMemo<IntSettings>(() => {
@@ -431,6 +283,12 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef }: Se
     onInitConsumed?.()
   }, [initSeance]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    if (!initOpenSession) return
+    openEdit(initOpenSession, true, initOpenReadonly ?? false)
+    onOpenSessionConsumed?.()
+  }, [initOpenSession]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // ── Navigation ────────────────────────────────────────────────────────────
 
   function openNew(date?: string, pool?: string) {
@@ -440,26 +298,28 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef }: Se
     setView('edit')
   }
 
-  function openEdit(s: SeanceSession) {
-    // Recompute dist + intensities for rows without manual overrides,
-    // so opening an old session always reflects the current parsing logic.
+  function openEdit(s: SeanceSession, fromExternal = false, startReadonly = false) {
     const rows = s.rows.map(r => {
       if (r.manualInt !== null) return r
       const { dist, ints } = parseBlock(r.desc, { labels: intSettings.labels })
       return { ...r, dist, AEC1: ints.AEC1, AEC2: ints.AEC2, AEC3: ints.AEC3, ANC: ints.ANC, ANP: ints.ANP, AEP: ints.AEP }
     })
     setEditing({ ...s, rows })
-    setReadonly(false)
+    setReadonly(startReadonly)
     setIsDirty(false)
+    setWasOpenedExternally(fromExternal)
     setView('edit')
   }
 
   function backToList() {
+    const wasExternal = wasOpenedExternally
+    setWasOpenedExternally(false)
     setView('list')
     setEditing(null)
     setIsDirty(false)
     setFocusRowId(null)
     setPendingLeave(null)
+    if (wasExternal) onReturnToSource?.()
   }
 
   function requestBack() {
@@ -622,6 +482,13 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef }: Se
     }
   }
 
+  // ── Excel ──────────────────────────────────────────────────────────────────
+
+  async function handleExportXlsx() {
+    if (!editing) return
+    await exportSingleSessionXlsx(editing, groupeActif?.nom ?? '', sousGroupes, intSettings, club?.name ?? '')
+  }
+
   // ── Print ──────────────────────────────────────────────────────────────────
 
   function handlePrint() {
@@ -637,36 +504,10 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef }: Se
 
   // ── Email ──────────────────────────────────────────────────────────────────
 
-  const emailText = useMemo(() => {
-    if (!editing) return ''
-    const { keys, labels } = intSettings
-    return [
-      `Séance du ${formatFr(editing.date)} — ${editing.pool}`,
-      editing.theme ? `Thème : ${editing.theme}` : '',
-      '',
-      ...editing.rows.map((r, i) => {
-        const d    = effectiveDist(r)
-        const ints = keys.filter(k => effectiveInt(r, k) > 0)
-          .map(k => `${labels[k]}=${effectiveInt(r, k)} m`).join(' ')
-        return `${i + 1}. ${r.desc.replace(/\n/g, ' / ')}${d ? ` (${fmtDist(d)})` : ''}${ints ? `  [${ints}]` : ''}${r.tags.length ? ` #${r.tags.join(' #')}` : ''}`
-      }),
-      '',
-      ...(() => {
-        const vols = computeVolumes(editing.rows, sousGroupes, intSettings)
-        if (sousGroupes.length === 0) {
-          const e = vols._all ?? { total: 0 }
-          const ints = intSettings.keys.filter(k => (e as Record<string,number>)[k]).map(k => `${intSettings.labels[k]} ${fmtDist((e as Record<string,number>)[k])}`).join(' · ')
-          return [`Volume total : ${fmtDist(e.total)}${ints ? '  ' + ints : ''}`]
-        }
-        return sousGroupes.map(sg => {
-          const e = vols[sg.id] ?? { total: 0 }
-          const ints = intSettings.keys.filter(k => (e as Record<string,number>)[k]).map(k => `${intSettings.labels[k]} ${fmtDist((e as Record<string,number>)[k])}`).join(' · ')
-          return `${sg.nom} : ${fmtDist(e.total)}${ints ? '  ' + ints : ''}`
-        })
-      })(),
-      editing.notes ? `\nNotes : ${editing.notes}` : '',
-    ].filter(Boolean).join('\n')
-  }, [editing, intSettings])
+  const emailText = useMemo(
+    () => editing ? buildEmailText(editing, sousGroupes, intSettings) : '',
+    [editing, sousGroupes, intSettings]
+  )
 
   async function handleSendEmail() {
     if (!editing) return
@@ -783,6 +624,12 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef }: Se
         <span className={styles.editorTitle}>
           {readonly ? 'Séance' : (isSaved ? 'Modifier la séance' : 'Nouvelle séance')}
         </span>
+        {readonly && (
+          <button className={styles.saveTopBtn} type="button" style={{ background: colors.c1 }}
+            onClick={() => setReadonly(false)}>
+            Modifier
+          </button>
+        )}
         {!readonly && (
           <button className={styles.saveTopBtn} type="button" style={{ background: colors.c1 }}
             onClick={handleSave} disabled={saving}>
@@ -931,19 +778,17 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef }: Se
       {/* Footer actions */}
       <div className={styles.footerActions}>
         {!readonly && (
-          <>
-            <button className={styles.btnPrimary} type="button" style={{ background: colors.c1 }}
-              onClick={handleSave} disabled={saving}>
-              {saving ? 'Enregistrement…' : 'Enregistrer'}
-            </button>
-            <button className={styles.btnOutline} type="button" onClick={handleDuplicate}>Dupliquer</button>
-          </>
+          <button className={styles.btnPrimary} type="button" style={{ background: colors.c1 }}
+            onClick={handleSave} disabled={saving}>
+            {saving ? 'Enregistrement…' : 'Enregistrer'}
+          </button>
         )}
+        <button className={styles.btnOutline} type="button" onClick={handleDuplicate}>Dupliquer</button>
         <button className={styles.btnOutline} type="button" onClick={handlePrint}>Imprimer</button>
         <button className={styles.btnOutline} type="button" onClick={() => { setEmailTo(''); setEmailMod(true) }}>
           Envoyer par email
         </button>
-        {readonly && <button className={styles.btnOutline} type="button" onClick={() => openEdit(editing)}>Modifier</button>}
+        <button className={styles.btnOutline} type="button" onClick={handleExportXlsx}>Exporter .xlsx</button>
         {!readonly && isSaved && (
           <button className={styles.btnDanger} type="button" onClick={handleDelete}>Supprimer</button>
         )}

@@ -1,0 +1,384 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+}
+
+.muted { color: var(--muted); font-style: italic; font-size: .9rem; }
+
+/* ── Filter bar ───────────────────────────────────────────────────────────── */
+
+.filterBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+
+.periodBtns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem;
+}
+
+.periodBtn {
+  padding: .35rem .75rem;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--card);
+  color: var(--text);
+  font-size: .82rem;
+  cursor: pointer;
+  transition: background .12s, color .12s, border-color .12s;
+}
+.periodBtn:hover { background: var(--bg); }
+
+.dateRange {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+}
+
+.dateInput {
+  padding: .3rem .5rem;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--card);
+  color: var(--text);
+  font-size: .88rem;
+}
+.dateInput:focus { outline: 2px solid var(--c1); outline-offset: 1px; }
+
+.dateSep { color: var(--muted); font-size: .82rem; }
+
+.themeSelect {
+  padding: .35rem .6rem;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--card);
+  color: var(--text);
+  font-size: .85rem;
+  cursor: pointer;
+}
+
+.spacer { flex: 1; min-width: .5rem; }
+
+.exportBtn {
+  padding: .4rem .9rem;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--card);
+  color: var(--text);
+  font-size: .85rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.exportBtn:hover { background: var(--bg); }
+
+/* ── Summary ──────────────────────────────────────────────────────────────── */
+
+.countLine {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  font-size: .85rem;
+  color: var(--muted);
+}
+
+.totalKm {
+  font-weight: 700;
+  font-size: .95rem;
+  color: var(--text);
+}
+
+/* ── Desktop table ────────────────────────────────────────────────────────── */
+
+.tableWrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 600px;
+}
+
+.table th {
+  padding: .4rem .6rem;
+  font-size: .78rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: .02em;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.actCol { width: 160px; }
+
+.row {
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  transition: background .1s;
+}
+.row:last-child { border-bottom: none; }
+.row:hover { background: var(--bg); }
+
+.row td {
+  padding: .55rem .6rem;
+  font-size: .88rem;
+  color: var(--text);
+  vertical-align: middle;
+}
+
+.tdDate   { white-space: nowrap; color: var(--muted); font-size: .83rem; }
+.tdName   { font-weight: 500; }
+.tdPool   { color: var(--muted); font-size: .82rem; }
+.tdVol    { white-space: nowrap; font-weight: 600; }
+.tdInts   { }
+.tdAct    { white-space: nowrap; }
+
+.themeBadge {
+  font-size: .75rem;
+  color: var(--c1);
+  background: color-mix(in srgb, var(--c1) 10%, transparent);
+  padding: .15rem .45rem;
+  border-radius: 4px;
+}
+
+/* ── Intensity badges ─────────────────────────────────────────────────────── */
+
+.intBadges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem;
+}
+
+.intBadge {
+  display: inline-block;
+  padding: .15rem .4rem;
+  border-radius: 5px;
+  font-size: .75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ── Action buttons ───────────────────────────────────────────────────────── */
+
+.actBtns {
+  display: flex;
+  align-items: center;
+  gap: .1rem;
+}
+
+.actBtn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: .88rem;
+  padding: .25rem .3rem;
+  border-radius: 4px;
+  line-height: 1;
+}
+.actBtn:hover { background: var(--border); color: var(--text); }
+.actDel:hover { color: var(--rouge, #ef4444); }
+
+/* ── Totals row ───────────────────────────────────────────────────────────── */
+
+.totalsRow {
+  border-top: 2px solid var(--border);
+  background: var(--bg);
+}
+
+.totalsRow td {
+  padding: .55rem .6rem;
+  font-size: .85rem;
+  vertical-align: middle;
+}
+
+.totalsLabel {
+  font-weight: 600;
+  color: var(--muted);
+  font-size: .8rem;
+  text-transform: uppercase;
+  letter-spacing: .02em;
+}
+
+/* ── Responsive hide ──────────────────────────────────────────────────────── */
+
+@media (max-width: 540px) { .hideXs { display: none !important; } }
+@media (max-width: 680px) { .hideSm { display: none !important; } }
+
+/* ── Mobile cards ─────────────────────────────────────────────────────────── */
+
+.mobileCards { display: none; flex-direction: column; gap: .5rem; }
+
+@media (max-width: 540px) {
+  .tableWrap   { display: none; }
+  .mobileCards { display: flex; }
+}
+
+.mobileCard {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: .85rem 1rem;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: .3rem;
+}
+.mobileCard:active { background: var(--bg); }
+
+.mobileCardTop {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  flex-wrap: wrap;
+}
+
+.mobileDate { font-size: .82rem; color: var(--muted); }
+
+.mobilePool {
+  font-size: .75rem;
+  background: var(--border);
+  color: var(--muted);
+  padding: .1rem .4rem;
+  border-radius: 4px;
+}
+
+.mobilePill {
+  font-size: .75rem;
+  color: var(--c1);
+  background: color-mix(in srgb, var(--c1) 10%, transparent);
+  padding: .1rem .4rem;
+  border-radius: 4px;
+}
+
+.mobileName {
+  font-size: .95rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.mobileVol {
+  font-size: .82rem;
+  color: var(--muted);
+}
+
+.mobileActions {
+  display: flex;
+  gap: .2rem;
+  margin-top: .2rem;
+}
+
+/* ── Modal ────────────────────────────────────────────────────────────────── */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 200;
+  padding: 1rem;
+}
+
+.modal {
+  background: var(--card);
+  border-radius: 14px;
+  padding: 1.5rem;
+  width: 100%;
+  max-width: 400px;
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+  box-shadow: 0 8px 32px rgba(0,0,0,.18);
+}
+
+.modalTitle {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text);
+  margin: 0;
+}
+
+.modalMsg { font-size: .95rem; color: var(--text); margin: 0; }
+
+.modalActions { display: flex; gap: .5rem; flex-wrap: wrap; }
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: .2rem;
+}
+.field > span {
+  font-size: .78rem;
+  color: var(--muted);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: .02em;
+}
+.field input {
+  padding: .4rem .6rem;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--card);
+  color: var(--text);
+  font-size: .9rem;
+}
+.field input:focus { outline: 2px solid var(--c1); outline-offset: 1px; }
+
+.emailPreview {
+  font-size: .82rem;
+  font-family: ui-monospace, monospace;
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: .5rem .6rem;
+  resize: vertical;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.btnPrimary {
+  padding: .5rem 1rem;
+  border: none;
+  border-radius: 8px;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+  font-size: .9rem;
+}
+
+.btnOutline {
+  padding: .45rem .9rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  font-weight: 500;
+  cursor: pointer;
+  font-size: .9rem;
+}
+.btnOutline:hover { background: var(--bg); }
+
+.btnDanger {
+  padding: .45rem .9rem;
+  border: none;
+  border-radius: 8px;
+  background: var(--rouge, #ef4444);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+  font-size: .9rem;
+}
