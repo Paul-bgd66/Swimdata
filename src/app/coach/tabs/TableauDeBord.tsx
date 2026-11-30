@@ -249,14 +249,20 @@ export default function TableauDeBord({ onOpenSeance }: Props) {
     const { from: sFrom, to: sTo } = getRange('season')
     if (!sFrom || !sTo) return []
     const weeks: { monthLbl: string; from: string; to: string; isCurrent: boolean }[] = []
-    let cur   = new Date(sFrom + 'T12:00:00')
-    const end = new Date(sTo   + 'T12:00:00')
-    const today = new Date(); today.setHours(0, 0, 0, 0)
+    // Align to the Monday on or before the season start date (same logic as getRange('week'))
+    const start    = new Date(sFrom + 'T12:00:00')
+    const startDay = start.getDay() || 7           // 1=Mon … 7=Sun
+    start.setDate(start.getDate() - (startDay - 1))
+    let cur        = start
+    const end      = new Date(sTo + 'T12:00:00')
+    const todayIso = toLocalISO(new Date())        // "YYYY-MM-DD" — string compare avoids midnight-vs-noon issue
 
     while (cur <= end) {
-      const wF       = new Date(cur)
-      const wT       = new Date(cur); wT.setDate(wT.getDate() + 6)
-      const isCurrent = today >= wF && today <= wT
+      const wF      = new Date(cur)
+      const wT      = new Date(cur); wT.setDate(wT.getDate() + 6)
+      const fromStr = toLocalISO(wF)
+      const toStr   = toLocalISO(wT)
+      const isCurrent = fromStr <= todayIso && todayIso <= toStr
 
       // Show month abbr only at the first week of each new month
       const prevFrom = weeks.length > 0 ? new Date(weeks[weeks.length - 1].from + 'T12:00:00') : null
@@ -264,7 +270,7 @@ export default function TableauDeBord({ onOpenSeance }: Props) {
         ? MONTH_ABBR[wF.getMonth()]
         : ''
 
-      weeks.push({ monthLbl, from: toLocalISO(wF), to: toLocalISO(wT), isCurrent })
+      weeks.push({ monthLbl, from: fromStr, to: toStr, isCurrent })
 
       if (isCurrent) break  // stop after current week — don't show future weeks
       cur.setDate(cur.getDate() + 7)
