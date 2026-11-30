@@ -161,7 +161,7 @@ export default function GrapheBarres({
           maintainAspectRatio: false,
           animation:           scrollable ? { duration: 0 } : undefined,
           plugins: {
-            legend: { display: datasets.length > 1 },
+            legend: { display: !scrollable && datasets.length > 1 },
             tooltip: {
               callbacks: {
                 title: (items: any[]) => {
@@ -210,34 +210,52 @@ export default function GrapheBarres({
     }
   }, [labels, datasets]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (scrollable) return (
-    <div ref={wrapRef} style={{ position: 'relative', height, overflow: 'hidden' }}>
-      {/* Fixed Y-axis overlay — redrawn from chart scale after each draw */}
-      <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: Y_AXIS_W, zIndex: 2, overflow: 'hidden', willChange: 'transform' }}>
-        <canvas ref={yCanvasRef} />
+  if (scrollable) {
+    const legendItems = datasets.filter(d => d.label)
+    return (
+      <div ref={wrapRef}>
+        {legendItems.length > 0 && (
+          <div style={{ display: 'flex', gap: 12, paddingLeft: Y_AXIS_W + 4, paddingBottom: 4, flexWrap: 'wrap' }}>
+            {legendItems.map((d, i) => {
+              const col = Array.isArray(d.borderColor) ? (d.borderColor[0] ?? '#888') : (d.borderColor || '#888')
+              return (
+                <span key={i} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--muted)' }}>
+                  <span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 2, backgroundColor: col }} />
+                  {d.label}
+                </span>
+              )
+            })}
+          </div>
+        )}
+        <div style={{ position: 'relative', height, overflow: 'hidden' }}>
+          {/* Scrollable bar area — first in DOM */}
+          <div
+            ref={scrollRef}
+            style={{ position: 'absolute', inset: 0, overflowX: 'auto', cursor: 'grab' }}
+            onMouseDown={e => {
+              isDragging.current = true
+              dragX.current  = e.clientX
+              dragSL.current = scrollRef.current?.scrollLeft ?? 0
+              if (scrollRef.current) scrollRef.current.style.cursor = 'grabbing'
+              e.preventDefault()
+            }}
+            onMouseMove={e => {
+              if (!isDragging.current || !scrollRef.current) return
+              scrollRef.current.scrollLeft = dragSL.current - (e.clientX - dragX.current)
+            }}
+            onMouseUp={()    => { isDragging.current = false; if (scrollRef.current) scrollRef.current.style.cursor = 'grab' }}
+            onMouseLeave={() => { isDragging.current = false; if (scrollRef.current) scrollRef.current.style.cursor = 'grab' }}
+          >
+            <canvas ref={canvasRef} style={{ display: 'block' }} />
+          </div>
+          {/* Fixed Y-axis overlay — after scrollable div in DOM: DOM order beats compositing-layer z-index on iOS Safari */}
+          <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: Y_AXIS_W, zIndex: 2, overflow: 'hidden', willChange: 'transform' }}>
+            <canvas ref={yCanvasRef} />
+          </div>
+        </div>
       </div>
-      {/* Scrollable bar area */}
-      <div
-        ref={scrollRef}
-        style={{ position: 'absolute', inset: 0, overflowX: 'auto', cursor: 'grab' }}
-        onMouseDown={e => {
-          isDragging.current = true
-          dragX.current  = e.clientX
-          dragSL.current = scrollRef.current?.scrollLeft ?? 0
-          if (scrollRef.current) scrollRef.current.style.cursor = 'grabbing'
-          e.preventDefault()
-        }}
-        onMouseMove={e => {
-          if (!isDragging.current || !scrollRef.current) return
-          scrollRef.current.scrollLeft = dragSL.current - (e.clientX - dragX.current)
-        }}
-        onMouseUp={()    => { isDragging.current = false; if (scrollRef.current) scrollRef.current.style.cursor = 'grab' }}
-        onMouseLeave={() => { isDragging.current = false; if (scrollRef.current) scrollRef.current.style.cursor = 'grab' }}
-      >
-        <canvas ref={canvasRef} style={{ display: 'block' }} />
-      </div>
-    </div>
-  )
+    )
+  }
 
   return (
     <div className={styles.wrap} style={{ height }}>
