@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import styles from './miniGraphe.module.css'
 
 export interface BarDataset {
@@ -38,8 +38,8 @@ export default function GrapheBarres({
   xAutoSkip, xMaxRotation, xMinRotation,
 }: GrapheBarresProps) {
   const canvasRef  = useRef<HTMLCanvasElement>(null)
-  const yCanvasRef = useRef<HTMLCanvasElement>(null)
   const scrollRef  = useRef<HTMLDivElement>(null)
+  const [yTicks, setYTicks] = useState<{ label: string; y: number }[]>([])
   const wrapRef    = useRef<HTMLDivElement>(null)
   const chartRef   = useRef<any>(null)
   const ttRef      = useRef(tooltipLabel)
@@ -78,59 +78,6 @@ export default function GrapheBarres({
       const muted  = cs.getPropertyValue('--muted').trim()  || '#7a90b0'
       const border = cs.getPropertyValue('--border').trim() || '#eef2f8'
 
-      // Draw the Y axis on the fixed overlay canvas by reading tick positions from the main chart.
-      const drawOverlay = () => {
-        const chart = chartRef.current
-        const yc    = yCanvasRef.current
-        if (!chart || !yc) return
-        const scale = chart.scales?.y
-        if (!scale?.ticks?.length) return
-
-        const dpr = window.devicePixelRatio || 1
-        const W   = Y_AXIS_W
-        const H   = chart.height
-        yc.width  = Math.round(W * dpr)
-        yc.height = Math.round(H * dpr)
-        yc.style.width  = W + 'px'
-        yc.style.height = H + 'px'
-        const ctx2 = yc.getContext('2d')
-        if (!ctx2) return
-        ctx2.scale(dpr, dpr)
-
-        const cs2    = getComputedStyle(yc)
-        const bg     = cs2.getPropertyValue('--card').trim()   || '#ffffff'
-        const muted2 = cs2.getPropertyValue('--muted').trim()  || '#7a90b0'
-        const grid2  = cs2.getPropertyValue('--border').trim() || '#eef2f8'
-
-        ctx2.fillStyle = bg
-        ctx2.fillRect(0, 0, W, H)
-
-        ctx2.font         = '11px system-ui, sans-serif'
-        ctx2.textAlign    = 'right'
-        ctx2.textBaseline = 'middle'
-
-        for (const tick of scale.ticks) {
-          const y = scale.getPixelForValue(tick.value)
-          if (y < scale.top - 1 || y > scale.bottom + 1) continue
-          ctx2.strokeStyle = grid2
-          ctx2.lineWidth   = 1
-          ctx2.beginPath()
-          ctx2.moveTo(W - 5, y)
-          ctx2.lineTo(W,     y)
-          ctx2.stroke()
-          ctx2.fillStyle = muted2
-          const lbl = fmtRef.current ? fmtRef.current(Number(tick.value)) : String(tick.value)
-          ctx2.fillText(lbl, W - 7, y)
-        }
-
-        ctx2.strokeStyle = grid2
-        ctx2.lineWidth   = 1
-        ctx2.beginPath()
-        ctx2.moveTo(W - 0.5, scale.top)
-        ctx2.lineTo(W - 0.5, scale.bottom)
-        ctx2.stroke()
-      }
-
       let overlayReady = false
       chartRef.current = new Chart(el, {
         type: 'bar',
@@ -143,10 +90,20 @@ export default function GrapheBarres({
           })),
         },
         plugins: scrollable ? [{
-          id: 'yOverlay',
+          id: 'yAxis',
           afterDraw: () => {
             if (destroyed) return
-            drawOverlay()
+            const scale = chartRef.current?.scales?.y
+            if (scale?.ticks?.length) {
+              const items: { label: string; y: number }[] = []
+              for (const tick of scale.ticks) {
+                const y = scale.getPixelForValue(tick.value)
+                if (y < scale.top - 1 || y > scale.bottom + 1) continue
+                const lbl = fmtRef.current ? fmtRef.current(Number(tick.value)) : String(tick.value)
+                items.push({ label: lbl, y })
+              }
+              setYTicks(items)
+            }
             if (!overlayReady) {
               overlayReady = true
               requestAnimationFrame(() => {
@@ -190,6 +147,7 @@ export default function GrapheBarres({
               beginAtZero: true,
               grid:  { color: border },
               ticks: {
+                display: !scrollable,
                 font:  { size: 11 },
                 color: muted,
                 ...(fmtRef.current
@@ -248,9 +206,13 @@ export default function GrapheBarres({
           >
             <canvas ref={canvasRef} style={{ display: 'block' }} />
           </div>
-          {/* Fixed Y-axis overlay — after scrollable div in DOM: DOM order beats compositing-layer z-index on iOS Safari */}
-          <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: Y_AXIS_W, zIndex: 2, overflow: 'hidden', willChange: 'transform' }}>
-            <canvas ref={yCanvasRef} />
+          {/* Fixed Y-axis overlay — HTML labels, immune to iOS Safari compositing issues */}
+          <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: Y_AXIS_W, zIndex: 2, background: 'var(--card)', overflow: 'hidden', pointerEvents: 'none', borderRight: '1px solid var(--border)' }}>
+            {yTicks.map((t, i) => (
+              <span key={i} style={{ position: 'absolute', right: 7, top: t.y, transform: 'translateY(-50%)', fontSize: 11, color: 'var(--muted)', lineHeight: 1, whiteSpace: 'nowrap' }}>
+                {t.label}
+              </span>
+            ))}
           </div>
         </div>
       </div>
