@@ -72,7 +72,11 @@ export default function Historique({ onOpenSeance }: HistoriqueProps) {
           ? (data as Record<string, unknown>[]).map(raw => {
               const s = normalizeSession(raw)
               const withTags = { ...s, rows: s.rows.map(r => migrateRowTags(r, sgNoms)) }
-              if (!withTags.volumes?._all) {
+              const all = withTags.volumes?._all
+              const sumInts = all
+                ? intSettings.keys.reduce((acc, k) => acc + ((all as Record<string, number>)[k] ?? 0), 0)
+                : 0
+              if (!all || (all.total > 0 && sumInts === 0)) {
                 const rows = withTags.rows.map(r => {
                   if (r.manualInt !== null) return r
                   const { dist, ints } = parseBlock(r.desc, { labels: intSettings.labels })

@@ -228,12 +228,19 @@ export async function exportSessionsXlsx(
 
 // ── Styled single-session Excel ────────────────────────────────────────────────
 
-type XCell = { v: string | number; s?: number }
+// v=null → empty cell (borders still applied via style)
+type XCell = { v: string | number | null; s?: number }
 
-// Style indices: 0=normal 1=bold 2=AEC1 3=AEC2 4=AEC3 5=ANC 6=ANP 7=AEP 8=wrapText+top 9=top
-const STYLES_XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="8"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/><color rgb="FF2176E8"/></font><font><b/><sz val="11"/><name val="Calibri"/><color rgb="FF22C55E"/></font><font><b/><sz val="11"/><name val="Calibri"/><color rgb="FFE6AA00"/></font><font><b/><sz val="11"/><name val="Calibri"/><color rgb="FFEF4444"/></font><font><b/><sz val="11"/><name val="Calibri"/><color rgb="FFA855F7"/></font><font><b/><sz val="11"/><name val="Calibri"/><color rgb="FFF97316"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="10"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="5" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="6" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="7" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
+// Styles:
+//  0=normal  1=bold  2=AEC1  3=AEC2  4=AEC3  5=ANC  6=ANP  7=AEP
+//  8=wrapTop+border  9=centerTop+border  10=boldCenterGray+border
+//  11=boldLeft+border  12=boldCenter+border
+const STYLES_XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="8"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/><color rgb="FF2176E8"/></font><font><b/><sz val="11"/><name val="Calibri"/><color rgb="FF22C55E"/></font><font><b/><sz val="11"/><name val="Calibri"/><color rgb="FFE6AA00"/></font><font><b/><sz val="11"/><name val="Calibri"/><color rgb="FFEF4444"/></font><font><b/><sz val="11"/><name val="Calibri"/><color rgb="FFA855F7"/></font><font><b/><sz val="11"/><name val="Calibri"/><color rgb="FFF97316"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF2F2F2"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFCCCCCC"/></left><right style="thin"><color rgb="FFCCCCCC"/></right><top style="thin"><color rgb="FFCCCCCC"/></top><bottom style="thin"><color rgb="FFCCCCCC"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="13"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="3" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="4" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="5" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="6" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="7" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top"/></xf><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
 
-function styledWorksheetXml(rows: XCell[][], colWidths?: number[]): string {
+function styledWorksheetXml(rows: XCell[][], colWidths?: number[], freezeRow?: number): string {
+  const sheetViews = freezeRow
+    ? `<sheetViews><sheetView tabSelected="1" workbookViewId="0"><pane ySplit="${freezeRow}" topLeftCell="A${freezeRow + 1}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft"/></sheetView></sheetViews>`
+    : ''
   const colsXml = colWidths?.length
     ? `<cols>${colWidths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>`
     : ''
@@ -241,15 +248,16 @@ function styledWorksheetXml(rows: XCell[][], colWidths?: number[]): string {
     `<row r="${ri + 1}">${cells.map((cell, ci) => {
       const ref = colLetter(ci) + (ri + 1)
       const s   = cell.s != null ? ` s="${cell.s}"` : ''
+      if (cell.v === null) return s ? `<c r="${ref}"${s}/>` : ''
       return typeof cell.v === 'number'
         ? `<c r="${ref}"${s}><v>${cell.v}</v></c>`
-        : `<c r="${ref}" t="inlineStr"${s}><is><t>${escXml(String(cell.v ?? ''))}</t></is></c>`
+        : `<c r="${ref}" t="inlineStr"${s}><is><t>${escXml(String(cell.v))}</t></is></c>`
     }).join('')}</row>`
   ).join('')
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${colsXml}<sheetData>${rowsXml}</sheetData></worksheet>`
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${sheetViews}${colsXml}<sheetData>${rowsXml}</sheetData></worksheet>`
 }
 
-async function buildStyledXlsx(sheets: { name: string; rows: XCell[][]; colWidths?: number[] }[]): Promise<Blob> {
+async function buildStyledXlsx(sheets: { name: string; rows: XCell[][]; colWidths?: number[]; freezeRow?: number }[]): Promise<Blob> {
   const JSZip = (await import('jszip')).default
   const zip   = new JSZip()
   const ns    = 'http://schemas.openxmlformats.org/package/2006/content-types'
@@ -270,7 +278,7 @@ async function buildStyledXlsx(sheets: { name: string; rows: XCell[][]; colWidth
   zip.file('xl/styles.xml', STYLES_XML)
 
   for (let i = 0; i < sheets.length; i++) {
-    zip.file(`xl/worksheets/sheet${i + 1}.xml`, styledWorksheetXml(sheets[i].rows, sheets[i].colWidths))
+    zip.file(`xl/worksheets/sheet${i + 1}.xml`, styledWorksheetXml(sheets[i].rows, sheets[i].colWidths, sheets[i].freezeRow))
   }
 
   return zip.generateAsync({
@@ -287,64 +295,76 @@ export async function exportSingleSessionXlsx(
   clubName:    string
 ): Promise<void> {
   const { keys, labels } = is
-  const INT_FONT: Record<string, number> = { AEC1: 2, AEC2: 3, AEC3: 4, ANC: 5, ANP: 6, AEP: 7 }
-  const c    = (v: string | number, s?: number): XCell => ({ v, s })
-  const bold = (v: string | number): XCell => ({ v, s: 1 })
-  const wrap = (v: string | number): XCell => ({ v, s: 8 })
-  const top  = (v: string | number): XCell => ({ v, s: 9 })
+  const INT_HDR: Record<string, number> = { AEC1: 2, AEC2: 3, AEC3: 4, ANC: 5, ANP: 6, AEP: 7 }
+
+  const hdr     = (v: string, s = 10): XCell => ({ v, s })
+  const bold    = (v: string):         XCell => ({ v, s: 1 })
+  const dataNum = (v: number):         XCell => ({ v: v > 0 ? v : null, s: 9 })
+  const volNum  = (v: number):         XCell => ({ v: v > 0 ? v : null, s: 12 })
+  const volName = (v: string):         XCell => ({ v, s: 11 })
+
+  const dateFr  = session.date ? session.date.split('-').reverse().join('/') : ''
+  const unitStr = session.unit === 'yards' ? 'yards' : 'mètres'
 
   const rows: XCell[][] = []
 
-  rows.push([bold('Club'),   c(clubName)])
-  rows.push([bold('Groupe'), c(groupeNom)])
-  rows.push([bold('Date'),   c(session.date)])
-  rows.push([bold('Nom'),    c(session.name || '')])
-  rows.push([bold('Thème'),  c(session.theme || '')])
-  rows.push([bold('Bassin'), c(session.pool)])
-  rows.push([bold('Unité'),  c(session.unit)])
+  // ── Bloc en-tête ─────────────────────────────────────────────────────────
+  rows.push([bold('Club'),    { v: clubName,            s: 0 }])
+  rows.push([bold('Groupe'),  { v: groupeNom,           s: 0 }])
+  rows.push([bold('Date'),    { v: dateFr,              s: 0 }])
+  rows.push([bold('Nom'),     { v: session.name  || '', s: 0 }])
+  rows.push([bold('Thème'),   { v: session.theme || '', s: 0 }])
+  rows.push([bold('Bassin'),  { v: session.pool,        s: 0 }])
+  rows.push([bold('Unité'),   { v: unitStr,             s: 0 }])
   rows.push([])
 
+  // ── Tableau des blocs (en-tête row 9 → ligne figée) ──────────────────────
   rows.push([
-    bold('#'), bold('Description'), bold('Distance (m)'),
-    ...keys.map(k => ({ v: labels[k] + ' (m)', s: INT_FONT[k] ?? 1 })),
-    bold('Tags'),
+    hdr('#'), hdr('Description'), hdr('Distance (m)'),
+    ...keys.map(k => hdr(labels[k], INT_HDR[k] ?? 10)),
+    hdr('Tags'),
   ])
 
-  for (let i = 0; i < session.rows.length; i++) {
-    const r = session.rows[i]
+  let rowNum = 0
+  for (const r of session.rows) {
+    const d = effectiveDist(r)
+    if (!r.desc.trim() && !d) continue
+    rowNum++
     rows.push([
-      top(i + 1),
-      wrap(r.desc),
-      top(effectiveDist(r) || 0),
-      ...keys.map(k => top(effectiveInt(r, k))),
-      top(r.tags.join(', ')),
+      { v: rowNum, s: 9 },
+      { v: r.desc, s: 8 },
+      dataNum(d),
+      ...keys.map(k => dataNum(effectiveInt(r, k))),
+      { v: r.tags.join(', '), s: 8 },
     ])
   }
   rows.push([])
 
+  // ── Volumes ───────────────────────────────────────────────────────────────
   rows.push([bold('Volumes')])
   const vols = computeVolumes(session.rows, sousGroupes, is)
   if (sousGroupes.length === 0) {
+    rows.push([hdr(''), hdr('Total (m)'), ...keys.map(k => hdr(labels[k], INT_HDR[k] ?? 10))])
     const e = vols._all ?? { total: 0 }
-    rows.push([c('Total'), top(e.total), ...keys.map(k => top((e as Record<string, number>)[k] ?? 0))])
+    rows.push([volName('Total'), volNum(e.total), ...keys.map(k => volNum((e as Record<string, number>)[k] ?? 0))])
   } else {
-    rows.push([bold('Groupe'), bold('Total (m)'), ...keys.map(k => ({ v: labels[k] + ' (m)', s: INT_FONT[k] ?? 1 }))])
+    rows.push([hdr('Groupe'), hdr('Total (m)'), ...keys.map(k => hdr(labels[k], INT_HDR[k] ?? 10))])
     for (const sg of sousGroupes) {
       const e = vols[sg.id] ?? { total: 0 }
-      rows.push([c(sg.nom), top(e.total), ...keys.map(k => top((e as Record<string, number>)[k] ?? 0))])
+      rows.push([volName(sg.nom), volNum(e.total), ...keys.map(k => volNum((e as Record<string, number>)[k] ?? 0))])
     }
   }
 
   if (session.notes) {
     rows.push([])
-    rows.push([bold('Notes'), wrap(session.notes)])
+    rows.push([bold('Notes'), { v: session.notes, s: 8 }])
   }
 
-  const colWidths = [5, 50, 12, ...keys.map(() => 12), 20]
+  const colWidths = [5, 50, 14, ...keys.map(() => 12), 20]
   const safeName  = (session.name || 'seance').replace(/[^\w\s-]/g, '').replace(/\s+/g, '_').slice(0, 40)
   const filename  = `Seance_${session.date}_${safeName}.xlsx`
 
-  const blob = await buildStyledXlsx([{ name: 'Séance', rows, colWidths }])
+  const blob = await buildStyledXlsx([{ name: 'Séance', rows, colWidths, freezeRow: 9 }])
   const url  = URL.createObjectURL(blob)
   const a    = document.createElement('a')
   a.href     = url
