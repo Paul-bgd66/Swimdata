@@ -160,12 +160,18 @@ export function sumKm(sessions: SeanceSession[]): number {
   return sessions.reduce((s, sess) => s + (sess.volume || sessionVolume(sess.rows)), 0)
 }
 
-// Sum intensities across sessions; uses volumes._all when available to avoid re-parsing rows.
-export function sumIntAll(sessions: SeanceSession[], is: IntSettings): Partial<Record<IntKey, number>> {
+// Sum intensities across sessions, respecting sous-groupe filter when provided.
+export function sumIntAll(
+  sessions:     SeanceSession[],
+  is:           IntSettings,
+  sousGroupeId?: string | null
+): Partial<Record<IntKey, number>> {
   const result: Partial<Record<IntKey, number>> = {}
   for (const sess of sessions) {
+    const entry = sousGroupeId && sess.volumes?.[sousGroupeId]
+      ? sess.volumes[sousGroupeId]
+      : sess.volumes?._all
     for (const k of is.keys) {
-      const entry = sess.volumes?._all
       const v = entry
         ? ((entry as Record<string, number>)[k] ?? 0)
         : sess.rows.reduce((s, r) => s + effectiveInt(r, k), 0)

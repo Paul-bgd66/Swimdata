@@ -120,7 +120,7 @@
   white-space: nowrap;
 }
 
-.actCol { width: 120px; }
+.actCol { width: 160px; }
 
 .row {
   border-bottom: 1px solid var(--border);

@@ -14,7 +14,7 @@ import {
   normalizeRow, normalizeSession, migrateRowTags,
 } from '@/lib/sessionUtils'
 import type { SeanceRow, SeanceSession, VolumeEntry, VolumesMap } from '@/lib/sessionUtils'
-import { generatePrintHTML, buildEmailText } from '@/lib/seance-export'
+import { generatePrintHTML, buildEmailText, exportSingleSessionXlsx } from '@/lib/seance-export'
 import styles from './seance.module.css'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -205,14 +205,15 @@ function RowEditor({
 // ── Main component ────────────────────────────────────────────────────────────
 
 interface SeanceProps {
-  initSeance?:           { date: string; pool: string } | null
-  onInitConsumed?:       () => void
-  dirtyCheckRef?:        React.MutableRefObject<((proceed: () => void) => void) | null>
-  initOpenSession?:      SeanceSession | null
+  initSeance?:            { date: string; pool: string } | null
+  onInitConsumed?:        () => void
+  dirtyCheckRef?:         React.MutableRefObject<((proceed: () => void) => void) | null>
+  initOpenSession?:       SeanceSession | null
   onOpenSessionConsumed?: () => void
+  onReturnToSource?:      () => void
 }
 
-export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef, initOpenSession, onOpenSessionConsumed }: SeanceProps) {
+export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef, initOpenSession, onOpenSessionConsumed, onReturnToSource }: SeanceProps) {
   const { club, coach, groupeActif, sousGroupes, colors, showToast, updateClub } = useCoach()
 
   const [sessions,     setSessions]     = useState<SeanceSession[]>([])
@@ -226,8 +227,9 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef, init
   const [highlightId,  setHighlightId]  = useState<string | null>(null)
   const [confirm,      setConfirm]      = useState<{ msg: string; onOk: () => void } | null>(null)
   const [emailMod,     setEmailMod]     = useState(false)
-  const [emailTo,      setEmailTo]      = useState('')
-  const [focusRowId,   setFocusRowId]   = useState<string | null>(null)
+  const [emailTo,             setEmailTo]             = useState('')
+  const [focusRowId,          setFocusRowId]          = useState<string | null>(null)
+  const [wasOpenedExternally, setWasOpenedExternally] = useState(false)
 
   // Int settings from localStorage (old-version coach customisations)
   const intSettings = useMemo<IntSettings>(() => {
@@ -282,7 +284,7 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef, init
 
   useEffect(() => {
     if (!initOpenSession) return
-    openEdit(initOpenSession)
+    openEdit(initOpenSession, true)
     onOpenSessionConsumed?.()
   }, [initOpenSession]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -295,9 +297,7 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef, init
     setView('edit')
   }
 
-  function openEdit(s: SeanceSession) {
-    // Recompute dist + intensities for rows without manual overrides,
-    // so opening an old session always reflects the current parsing logic.
+  function openEdit(s: SeanceSession, fromExternal = false) {
     const rows = s.rows.map(r => {
       if (r.manualInt !== null) return r
       const { dist, ints } = parseBlock(r.desc, { labels: intSettings.labels })
@@ -306,15 +306,19 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef, init
     setEditing({ ...s, rows })
     setReadonly(false)
     setIsDirty(false)
+    setWasOpenedExternally(fromExternal)
     setView('edit')
   }
 
   function backToList() {
+    const wasExternal = wasOpenedExternally
+    setWasOpenedExternally(false)
     setView('list')
     setEditing(null)
     setIsDirty(false)
     setFocusRowId(null)
     setPendingLeave(null)
+    if (wasExternal) onReturnToSource?.()
   }
 
   function requestBack() {
@@ -475,6 +479,13 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef, init
     } catch {
       showToast('Erreur d\'enregistrement du thème')
     }
+  }
+
+  // ── Excel ──────────────────────────────────────────────────────────────────
+
+  async function handleExportXlsx() {
+    if (!editing) return
+    await exportSingleSessionXlsx(editing, groupeActif?.nom ?? '', sousGroupes, intSettings, club?.name ?? '')
   }
 
   // ── Print ──────────────────────────────────────────────────────────────────
@@ -772,6 +783,7 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef, init
         <button className={styles.btnOutline} type="button" onClick={() => { setEmailTo(''); setEmailMod(true) }}>
           Envoyer par email
         </button>
+        <button className={styles.btnOutline} type="button" onClick={handleExportXlsx}>Exporter .xlsx</button>
         {readonly && <button className={styles.btnOutline} type="button" onClick={() => openEdit(editing)}>Modifier</button>}
         {!readonly && isSaved && (
           <button className={styles.btnDanger} type="button" onClick={handleDelete}>Supprimer</button>

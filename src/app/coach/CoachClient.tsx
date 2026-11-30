@@ -335,6 +335,7 @@ export default function CoachClient() {
                     dirtyCheckRef={seanceDirtyCheck}
                     initOpenSession={seanceOpenSession}
                     onOpenSessionConsumed={() => setSeanceOpenSession(null)}
+                    onReturnToSource={() => setActiveTab('hist')}
                   />
                 ) : activeTab === 'hist' ? (
                   <Historique

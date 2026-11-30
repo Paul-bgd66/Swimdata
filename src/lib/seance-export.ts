@@ -225,3 +225,130 @@ export async function exportSessionsXlsx(
   a.click()
   URL.revokeObjectURL(url)
 }
+
+// ── Styled single-session Excel ────────────────────────────────────────────────
+
+type XCell = { v: string | number; s?: number }
+
+// Style indices: 0=normal 1=bold 2=AEC1 3=AEC2 4=AEC3 5=ANC 6=ANP 7=AEP 8=wrapText+top 9=top
+const STYLES_XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="8"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/><color rgb="FF2176E8"/></font><font><b/><sz val="11"/><name val="Calibri"/><color rgb="FF22C55E"/></font><font><b/><sz val="11"/><name val="Calibri"/><color rgb="FFE6AA00"/></font><font><b/><sz val="11"/><name val="Calibri"/><color rgb="FFEF4444"/></font><font><b/><sz val="11"/><name val="Calibri"/><color rgb="FFA855F7"/></font><font><b/><sz val="11"/><name val="Calibri"/><color rgb="FFF97316"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="10"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="5" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="6" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="7" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
+
+function styledWorksheetXml(rows: XCell[][], colWidths?: number[]): string {
+  const colsXml = colWidths?.length
+    ? `<cols>${colWidths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>`
+    : ''
+  const rowsXml = rows.map((cells, ri) =>
+    `<row r="${ri + 1}">${cells.map((cell, ci) => {
+      const ref = colLetter(ci) + (ri + 1)
+      const s   = cell.s != null ? ` s="${cell.s}"` : ''
+      return typeof cell.v === 'number'
+        ? `<c r="${ref}"${s}><v>${cell.v}</v></c>`
+        : `<c r="${ref}" t="inlineStr"${s}><is><t>${escXml(String(cell.v ?? ''))}</t></is></c>`
+    }).join('')}</row>`
+  ).join('')
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${colsXml}<sheetData>${rowsXml}</sheetData></worksheet>`
+}
+
+async function buildStyledXlsx(sheets: { name: string; rows: XCell[][]; colWidths?: number[] }[]): Promise<Blob> {
+  const JSZip = (await import('jszip')).default
+  const zip   = new JSZip()
+  const ns    = 'http://schemas.openxmlformats.org/package/2006/content-types'
+  const odoc  = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+
+  zip.file('[Content_Types].xml',
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="${ns}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`)
+
+  zip.file('_rels/.rels',
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${odoc}/officeDocument" Target="xl/workbook.xml"/></Relationships>`)
+
+  zip.file('xl/workbook.xml',
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s, i) => `<sheet name="${escXml(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`)
+
+  zip.file('xl/_rels/workbook.xml.rels',
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdS" Type="${odoc}/styles" Target="styles.xml"/>${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${odoc}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}</Relationships>`)
+
+  zip.file('xl/styles.xml', STYLES_XML)
+
+  for (let i = 0; i < sheets.length; i++) {
+    zip.file(`xl/worksheets/sheet${i + 1}.xml`, styledWorksheetXml(sheets[i].rows, sheets[i].colWidths))
+  }
+
+  return zip.generateAsync({
+    type:     'blob',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  })
+}
+
+export async function exportSingleSessionXlsx(
+  session:     SeanceSession,
+  groupeNom:   string,
+  sousGroupes: { id: string; nom: string }[],
+  is:          IntSettings,
+  clubName:    string
+): Promise<void> {
+  const { keys, labels } = is
+  const INT_FONT: Record<string, number> = { AEC1: 2, AEC2: 3, AEC3: 4, ANC: 5, ANP: 6, AEP: 7 }
+  const c    = (v: string | number, s?: number): XCell => ({ v, s })
+  const bold = (v: string | number): XCell => ({ v, s: 1 })
+  const wrap = (v: string | number): XCell => ({ v, s: 8 })
+  const top  = (v: string | number): XCell => ({ v, s: 9 })
+
+  const rows: XCell[][] = []
+
+  rows.push([bold('Club'),   c(clubName)])
+  rows.push([bold('Groupe'), c(groupeNom)])
+  rows.push([bold('Date'),   c(session.date)])
+  rows.push([bold('Nom'),    c(session.name || '')])
+  rows.push([bold('Thème'),  c(session.theme || '')])
+  rows.push([bold('Bassin'), c(session.pool)])
+  rows.push([bold('Unité'),  c(session.unit)])
+  rows.push([])
+
+  rows.push([
+    bold('#'), bold('Description'), bold('Distance (m)'),
+    ...keys.map(k => ({ v: labels[k] + ' (m)', s: INT_FONT[k] ?? 1 })),
+    bold('Tags'),
+  ])
+
+  for (let i = 0; i < session.rows.length; i++) {
+    const r = session.rows[i]
+    rows.push([
+      top(i + 1),
+      wrap(r.desc),
+      top(effectiveDist(r) || 0),
+      ...keys.map(k => top(effectiveInt(r, k))),
+      top(r.tags.join(', ')),
+    ])
+  }
+  rows.push([])
+
+  rows.push([bold('Volumes')])
+  const vols = computeVolumes(session.rows, sousGroupes, is)
+  if (sousGroupes.length === 0) {
+    const e = vols._all ?? { total: 0 }
+    rows.push([c('Total'), top(e.total), ...keys.map(k => top((e as Record<string, number>)[k] ?? 0))])
+  } else {
+    rows.push([bold('Groupe'), bold('Total (m)'), ...keys.map(k => ({ v: labels[k] + ' (m)', s: INT_FONT[k] ?? 1 }))])
+    for (const sg of sousGroupes) {
+      const e = vols[sg.id] ?? { total: 0 }
+      rows.push([c(sg.nom), top(e.total), ...keys.map(k => top((e as Record<string, number>)[k] ?? 0))])
+    }
+  }
+
+  if (session.notes) {
+    rows.push([])
+    rows.push([bold('Notes'), wrap(session.notes)])
+  }
+
+  const colWidths = [5, 50, 12, ...keys.map(() => 12), 20]
+  const safeName  = (session.name || 'seance').replace(/[^\w\s-]/g, '').replace(/\s+/g, '_').slice(0, 40)
+  const filename  = `Seance_${session.date}_${safeName}.xlsx`
+
+  const blob = await buildStyledXlsx([{ name: 'Séance', rows, colWidths }])
+  const url  = URL.createObjectURL(blob)
+  const a    = document.createElement('a')
+  a.href     = url
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(url)
+}

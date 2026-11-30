@@ -2,16 +2,16 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useCoach } from '@/lib/coach-context'
-import { INT_COLORS, INT_BG, loadIntSettings } from '@/lib/intensites'
+import { INT_COLORS, INT_BG, loadIntSettings, parseBlock } from '@/lib/intensites'
 import type { IntKey, IntSettings } from '@/lib/intensites'
 import {
   normalizeSession, migrateRowTags, sessionVolume, effectiveInt,
-  getRange, inRange, sumIntAll, uid,
+  getRange, inRange, sumIntAll, uid, computeVolumes,
 } from '@/lib/sessionUtils'
 import type { SeanceSession, VolumeEntry } from '@/lib/sessionUtils'
 import { formatFr } from '@/lib/dates'
 import { fmtDist } from '@/lib/helpers'
-import { printSession, buildEmailText, downloadHtml, exportSessionsXlsx } from '@/lib/seance-export'
+import { printSession, buildEmailText, downloadHtml, exportSingleSessionXlsx } from '@/lib/seance-export'
 import styles from './historique.module.css'
 
 type Period = 'all' | 'week' | 'month' | 'season' | 'custom'
@@ -28,15 +28,20 @@ interface HistoriqueProps {
   onOpenSeance: (session: SeanceSession) => void
 }
 
+let _period: Period = 'all'
+let _customFrom = ''
+let _customTo = ''
+let _themeFilter = ''
+
 export default function Historique({ onOpenSeance }: HistoriqueProps) {
   const { club, coach, groupeActif, sousGroupes, sousGroupeActif, colors, showToast } = useCoach()
 
   const [sessions,    setSessions]    = useState<SeanceSession[]>([])
   const [loading,     setLoading]     = useState(true)
-  const [period,      setPeriod]      = useState<Period>('all')
-  const [customFrom,  setCustomFrom]  = useState('')
-  const [customTo,    setCustomTo]    = useState('')
-  const [themeFilter, setThemeFilter] = useState('')
+  const [period,      setPeriod]      = useState<Period>(() => _period)
+  const [customFrom,  setCustomFrom]  = useState(() => _customFrom)
+  const [customTo,    setCustomTo]    = useState(() => _customTo)
+  const [themeFilter, setThemeFilter] = useState(() => _themeFilter)
   const [confirm,     setConfirm]     = useState<{ msg: string; onOk: () => void } | null>(null)
   const [emailMod,    setEmailMod]    = useState<SeanceSession | null>(null)
   const [emailTo,     setEmailTo]     = useState('')
@@ -47,6 +52,11 @@ export default function Historique({ onOpenSeance }: HistoriqueProps) {
   }, [club?.id, coach?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const sgNoms = sousGroupes.map(sg => sg.nom)
+
+  useEffect(() => { _period      = period      }, [period])
+  useEffect(() => { _customFrom  = customFrom  }, [customFrom])
+  useEffect(() => { _customTo    = customTo    }, [customTo])
+  useEffect(() => { _themeFilter = themeFilter }, [themeFilter])
 
   // ── Load ─────────────────────────────────────────────────────────────────────
 
@@ -61,7 +71,16 @@ export default function Historique({ onOpenSeance }: HistoriqueProps) {
         const ss = Array.isArray(data)
           ? (data as Record<string, unknown>[]).map(raw => {
               const s = normalizeSession(raw)
-              return { ...s, rows: s.rows.map(r => migrateRowTags(r, sgNoms)) }
+              const withTags = { ...s, rows: s.rows.map(r => migrateRowTags(r, sgNoms)) }
+              if (!withTags.volumes?._all) {
+                const rows = withTags.rows.map(r => {
+                  if (r.manualInt !== null) return r
+                  const { dist, ints } = parseBlock(r.desc, { labels: intSettings.labels })
+                  return { ...r, dist, AEC1: ints.AEC1, AEC2: ints.AEC2, AEC3: ints.AEC3, ANC: ints.ANC, ANP: ints.ANP, AEP: ints.AEP }
+                })
+                return { ...withTags, rows, volumes: computeVolumes(rows, sousGroupes, intSettings) }
+              }
+              return withTags
             })
           : []
         setSessions(ss)
@@ -85,8 +104,8 @@ export default function Historique({ onOpenSeance }: HistoriqueProps) {
   }, [sessions, period, customFrom, customTo, themeFilter])
 
   const themes = useMemo(
-    () => [...new Set(sessions.map(s => s.theme).filter(Boolean))].sort(),
-    [sessions]
+    () => [...new Set([...(club?.session_themes ?? []), ...sessions.map(s => s.theme).filter(Boolean)])].sort(),
+    [sessions, club?.session_themes] // eslint-disable-line react-hooks/exhaustive-deps
   )
 
   // ── Totals ────────────────────────────────────────────────────────────────────
@@ -96,7 +115,7 @@ export default function Historique({ onOpenSeance }: HistoriqueProps) {
       const e = sousGroupeActif ? sess.volumes?.[sousGroupeActif.id] : sess.volumes?._all
       return s + (e?.total ?? sess.volume ?? sessionVolume(sess.rows))
     }, 0)
-    const ints = sumIntAll(filtered, intSettings)
+    const ints = sumIntAll(filtered, intSettings, sousGroupeActif?.id)
     return { totalKm, ints }
   }, [filtered, sousGroupeActif, intSettings])
 
@@ -160,10 +179,8 @@ export default function Historique({ onOpenSeance }: HistoriqueProps) {
     downloadHtml(s, groupeActif?.nom ?? '', intSettings)
   }
 
-  async function handleExportXlsx() {
-    if (!filtered.length) { showToast('Aucune séance à exporter.'); return }
-    const today = new Date().toISOString().slice(0, 10).replace(/-/g, '')
-    await exportSessionsXlsx(filtered, sousGroupes, sousGroupeActif, intSettings, `Historique_${today}.xlsx`)
+  async function handleExportSingleXlsx(s: SeanceSession) {
+    await exportSingleSessionXlsx(s, groupeActif?.nom ?? '', sousGroupes, intSettings, club?.name ?? '')
   }
 
   async function handleSendEmail(s: SeanceSession) {
@@ -216,9 +233,6 @@ export default function Historique({ onOpenSeance }: HistoriqueProps) {
           </select>
         )}
         <div className={styles.spacer} />
-        <button type="button" className={styles.exportBtn} onClick={handleExportXlsx} title="Exporter en Excel">
-          ↓ Excel
-        </button>
       </div>
 
       {/* ── Summary line ── */}
@@ -269,10 +283,11 @@ export default function Historique({ onOpenSeance }: HistoriqueProps) {
                       </td>
                       <td className={styles.tdAct} onClick={e => e.stopPropagation()}>
                         <div className={styles.actBtns}>
-                          <button type="button" className={styles.actBtn} title="Dupliquer"       onClick={() => handleDuplicate(s)}>⧉</button>
-                          <button type="button" className={styles.actBtn} title="Imprimer"        onClick={() => handlePrint(s)}>⎙</button>
+                          <button type="button" className={styles.actBtn} title="Dupliquer"         onClick={() => handleDuplicate(s)}>⧉</button>
+                          <button type="button" className={styles.actBtn} title="Imprimer"          onClick={() => handlePrint(s)}>⎙</button>
                           <button type="button" className={styles.actBtn} title="Envoyer par email" onClick={() => { setEmailMod(s); setEmailTo('') }}>✉</button>
                           <button type="button" className={styles.actBtn} title="Télécharger .html" onClick={() => handleDownload(s)}>↓</button>
+                          <button type="button" className={styles.actBtn} title="Exporter Excel"    onClick={() => handleExportSingleXlsx(s)}>xlsx</button>
                           <button type="button" className={`${styles.actBtn} ${styles.actDel}`} title="Supprimer" onClick={() => handleDelete(s)}>✕</button>
                         </div>
                       </td>
@@ -328,10 +343,11 @@ export default function Historique({ onOpenSeance }: HistoriqueProps) {
                     </div>
                   )}
                   <div className={styles.mobileActions} onClick={e => e.stopPropagation()}>
-                    <button type="button" className={styles.actBtn} title="Dupliquer"       onClick={() => handleDuplicate(s)}>⧉</button>
-                    <button type="button" className={styles.actBtn} title="Imprimer"        onClick={() => handlePrint(s)}>⎙</button>
-                    <button type="button" className={styles.actBtn} title="Email"           onClick={() => { setEmailMod(s); setEmailTo('') }}>✉</button>
-                    <button type="button" className={styles.actBtn} title="Télécharger"     onClick={() => handleDownload(s)}>↓</button>
+                    <button type="button" className={styles.actBtn} title="Dupliquer"   onClick={() => handleDuplicate(s)}>⧉</button>
+                    <button type="button" className={styles.actBtn} title="Imprimer"    onClick={() => handlePrint(s)}>⎙</button>
+                    <button type="button" className={styles.actBtn} title="Email"       onClick={() => { setEmailMod(s); setEmailTo('') }}>✉</button>
+                    <button type="button" className={styles.actBtn} title="Télécharger" onClick={() => handleDownload(s)}>↓</button>
+                    <button type="button" className={styles.actBtn} title="Excel"       onClick={() => handleExportSingleXlsx(s)}>xlsx</button>
                     <button type="button" className={`${styles.actBtn} ${styles.actDel}`} title="Supprimer" onClick={() => handleDelete(s)}>✕</button>
                   </div>
                 </div>
