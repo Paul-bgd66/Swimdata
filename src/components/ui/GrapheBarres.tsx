@@ -78,6 +78,9 @@ export default function GrapheBarres({
       const muted  = cs.getPropertyValue('--muted').trim()  || '#7a90b0'
       const border = cs.getPropertyValue('--border').trim() || '#eef2f8'
 
+      const maxVal = datasets.length ? Math.max(0, ...datasets.flatMap(d => d.data)) : 0
+      const yStep  = maxVal <= 4000 ? 500 : maxVal <= 10000 ? 1000 : 2000
+
       let overlayReady = false
       chartRef.current = new Chart(el, {
         type: 'bar',
@@ -117,6 +120,7 @@ export default function GrapheBarres({
           responsive:          !scrollable,
           maintainAspectRatio: false,
           animation:           scrollable ? { duration: 0 } : undefined,
+          layout:              { padding: { top: 10 } },
           plugins: {
             legend: { display: !scrollable && datasets.length > 1 },
             tooltip: {
@@ -145,11 +149,13 @@ export default function GrapheBarres({
             },
             y: {
               beginAtZero: true,
-              grid:  { color: border },
+              grace:       '10%',
+              grid:        { color: border },
               ticks: {
-                display: !scrollable,
-                font:  { size: 11 },
-                color: muted,
+                display:  !scrollable,
+                font:     { size: 11 },
+                color:    muted,
+                ...(scrollable ? { stepSize: yStep } : {}),
                 ...(fmtRef.current
                   ? { callback: (v: string | number) => fmtRef.current!(Number(v)) }
                   : {}),
