@@ -29,7 +29,7 @@ interface GrapheBarresProps {
   xMinRotation?: number
 }
 
-const Y_AXIS_W = 44  // px reserved for the fixed Y-axis overlay when scrollable
+const Y_AXIS_W = 52  // px reserved for the fixed Y-axis overlay when scrollable
 
 export default function GrapheBarres({
   labels, datasets, tooltipLabel, tooltipTitle, formatY,
@@ -106,7 +106,7 @@ export default function GrapheBarres({
         ctx2.fillStyle = bg
         ctx2.fillRect(0, 0, W, H)
 
-        ctx2.font         = '9px system-ui, sans-serif'
+        ctx2.font         = '11px system-ui, sans-serif'
         ctx2.textAlign    = 'right'
         ctx2.textBaseline = 'middle'
 
@@ -179,7 +179,7 @@ export default function GrapheBarres({
             x: {
               grid:  { display: false },
               ticks: {
-                font:  { size: 9 },
+                font:  { size: 11 },
                 color: muted,
                 ...(xMaxTicks                 ? { maxTicksLimit: xMaxTicks    } : {}),
                 ...(xAutoSkip    !== undefined ? { autoSkip:      xAutoSkip    } : {}),
@@ -191,7 +191,7 @@ export default function GrapheBarres({
               beginAtZero: true,
               grid:  { color: border },
               ticks: {
-                font:  { size: 9 },
+                font:  { size: 11 },
                 color: muted,
                 ...(fmtRef.current
                   ? { callback: (v: string | number) => fmtRef.current!(Number(v)) }
