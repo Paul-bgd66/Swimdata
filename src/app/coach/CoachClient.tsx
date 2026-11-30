@@ -15,8 +15,10 @@ import Perfs       from './tabs/Perfs'
 import Poids       from './tabs/Poids'
 import Planning    from './tabs/Planning'
 import Seance      from './tabs/Seance'
+import Historique  from './tabs/Historique'
 import GroupeSelect from './GroupeSelect'
 import SubGroupeFilter from './components/SubGroupeFilter'
+import type { SeanceSession } from '@/lib/sessionUtils'
 
 type Tab = 'seance' | 'dash' | 'hist' | 'planning' | 'video' | 'hrv' | 'poids' | 'perf' | 'swimmers' | 'coachs' | 'settings'
 
@@ -82,7 +84,8 @@ export default function CoachClient() {
   const [lang,            setLangState]       = useState('fr')
   const [coachMode,       setCoachMode]       = useState<'club' | 'indiv'>('club')
   const [toast,           setToast]           = useState('')
-  const [seanceInit,      setSeanceInit]      = useState<{ date: string; pool: string } | null>(null)
+  const [seanceInit,        setSeanceInit]        = useState<{ date: string; pool: string } | null>(null)
+  const [seanceOpenSession, setSeanceOpenSession] = useState<SeanceSession | null>(null)
   const seanceDirtyCheck = useRef<((proceed: () => void) => void) | null>(null)
   const [groupes,         setGroupes]         = useState<Groupe[]>([])
   const [groupeActifState, setGroupeActifState] = useState<Groupe | null>(null)
@@ -330,6 +333,12 @@ export default function CoachClient() {
                     initSeance={seanceInit}
                     onInitConsumed={() => setSeanceInit(null)}
                     dirtyCheckRef={seanceDirtyCheck}
+                    initOpenSession={seanceOpenSession}
+                    onOpenSessionConsumed={() => setSeanceOpenSession(null)}
+                  />
+                ) : activeTab === 'hist' ? (
+                  <Historique
+                    onOpenSeance={s => { setSeanceOpenSession(s); setActiveTab('seance') }}
                   />
                 ) : activeTab === 'swimmers' ? (
                   <Nageurs />
