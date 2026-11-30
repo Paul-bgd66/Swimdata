@@ -120,8 +120,26 @@ export default function Historique({ onOpenSeance }: HistoriqueProps) {
       return s + (e?.total ?? sess.volume ?? sessionVolume(sess.rows))
     }, 0)
     const ints = sumIntAll(filtered, intSettings, sousGroupeActif?.id)
-    return { totalKm, ints }
-  }, [filtered, sousGroupeActif, intSettings])
+
+    let totalDisplay: string
+    if (sousGroupeActif || sousGroupes.length === 0) {
+      totalDisplay = fmtDist(totalKm)
+    } else {
+      const parts = sousGroupes
+        .map(sg => ({ nom: sg.nom, dist: filtered.reduce((s, sess) => s + (sess.volumes?.[sg.id]?.total ?? 0), 0) }))
+        .filter(p => p.dist > 0)
+      if (!parts.length) {
+        totalDisplay = fmtDist(totalKm)
+      } else {
+        const allEqual = parts.every(p => p.dist === parts[0].dist)
+        totalDisplay = allEqual
+          ? fmtDist(parts[0].dist)
+          : parts.map(p => `${p.nom} ${fmtDist(p.dist)}`).join(' · ')
+      }
+    }
+
+    return { totalKm, ints, totalDisplay }
+  }, [filtered, sousGroupeActif, sousGroupes, intSettings])
 
   // ── Per-session display helpers ───────────────────────────────────────────────
 
@@ -242,7 +260,7 @@ export default function Historique({ onOpenSeance }: HistoriqueProps) {
       {/* ── Summary line ── */}
       <div className={styles.countLine}>
         <span>{filtered.length} séance{filtered.length > 1 ? 's' : ''}</span>
-        {filtered.length > 0 && <span className={styles.totalKm}>{fmtDist(totals.totalKm)}</span>}
+        {filtered.length > 0 && <span className={styles.totalKm}>{totals.totalDisplay}</span>}
       </div>
 
       {filtered.length === 0 ? (
@@ -302,7 +320,7 @@ export default function Historique({ onOpenSeance }: HistoriqueProps) {
               <tfoot>
                 <tr className={styles.totalsRow}>
                   <td colSpan={4} className={styles.totalsLabel}>Total période</td>
-                  <td className={styles.tdVol}>{fmtDist(totals.totalKm)}</td>
+                  <td className={styles.tdVol}>{totals.totalDisplay}</td>
                   <td className={`${styles.tdInts} ${styles.hideSm}`}>
                     <div className={styles.intBadges}>
                       {intSettings.keys

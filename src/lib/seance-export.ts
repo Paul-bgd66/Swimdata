@@ -360,7 +360,7 @@ export async function exportSingleSessionXlsx(
     rows.push([bold('Notes'), { v: session.notes, s: 8 }])
   }
 
-  const colWidths = [5, 50, 14, ...keys.map(() => 12), 20]
+  const colWidths = [14, 50, 14, ...keys.map(() => 12), 20]
   const safeName  = (session.name || 'seance').replace(/[^\w\s-]/g, '').replace(/\s+/g, '_').slice(0, 40)
   const filename  = `Seance_${session.date}_${safeName}.xlsx`
 
