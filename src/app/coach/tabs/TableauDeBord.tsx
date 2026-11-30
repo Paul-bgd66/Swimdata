@@ -2,11 +2,11 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useCoach } from '@/lib/coach-context'
-import { INT_COLORS, INT_BG, loadIntSettings, parseBlock } from '@/lib/intensites'
+import { INT_COLORS, INT_BG, loadIntSettings } from '@/lib/intensites'
 import type { IntKey, IntSettings } from '@/lib/intensites'
 import {
-  normalizeSession, migrateRowTags, sessionVolume, effectiveInt,
-  getRange, inRange, sumIntAll, sumKmSg, computeVolumes,
+  normalizeSessionFull, sessionVolume, effectiveInt,
+  getRange, inRange, sumIntAll, sumKmSg,
 } from '@/lib/sessionUtils'
 import type { SeanceSession, VolumeEntry } from '@/lib/sessionUtils'
 import { formatFr, toLocalISO } from '@/lib/dates'
@@ -80,23 +80,9 @@ export default function TableauDeBord({ onOpenSeance }: Props) {
       .then(r => r.ok ? r.json() : [])
       .then((data: unknown) => {
         const ss = Array.isArray(data)
-          ? (data as Record<string, unknown>[]).map(raw => {
-              const s        = normalizeSession(raw)
-              const withTags = { ...s, rows: s.rows.map(r => migrateRowTags(r, sgNoms)) }
-              const all      = withTags.volumes?._all
-              const sumInts  = all
-                ? intSettings.keys.reduce((acc, k) => acc + ((all as Record<string, number>)[k] ?? 0), 0)
-                : 0
-              if (!all || (all.total > 0 && sumInts === 0)) {
-                const rows = withTags.rows.map(r => {
-                  if (r.manualInt !== null) return r
-                  const { dist, ints } = parseBlock(r.desc, { labels: intSettings.labels })
-                  return { ...r, dist, AEC1: ints.AEC1, AEC2: ints.AEC2, AEC3: ints.AEC3, ANC: ints.ANC, ANP: ints.ANP, AEP: ints.AEP }
-                })
-                return { ...withTags, rows, volumes: computeVolumes(rows, sousGroupes, intSettings) }
-              }
-              return withTags
-            })
+          ? (data as Record<string, unknown>[]).map(raw =>
+              normalizeSessionFull(raw, sgNoms, sousGroupes, intSettings)
+            )
           : []
         setSessions(ss)
       })
@@ -121,6 +107,13 @@ export default function TableauDeBord({ onOpenSeance }: Props) {
     return sessions.filter(s => inRange(s.date, from, to))
   }, [sessions, period])
 
+  // ── effectiveSgId: shared by donut, week bar, int-grid ──────────────────────
+
+  const effectiveSgId = useMemo(
+    () => sousGroupeActif?.id ?? (sousGroupes.length > 0 ? donutSgId : null),
+    [sousGroupeActif, sousGroupes, donutSgId]
+  )
+
   // ── KM cards (always all 4 periods) ──────────────────────────────────────────
 
   const ALL_PERIODS: Period[] = ['day', 'week', 'month', 'season']
@@ -130,31 +123,32 @@ export default function TableauDeBord({ onOpenSeance }: Props) {
     const ss = sessions.filter(s => inRange(s.date, from, to))
     const n  = ss.length
 
-    let display: string
     if (sousGroupeActif) {
-      display = fmtDist(sumKmSg(ss, sousGroupeActif.id))
-    } else if (sousGroupes.length === 0) {
-      display = fmtDist(sumKmSg(ss))
-    } else {
-      const parts = sousGroupes
-        .map(sg => ({ nom: sg.nom, dist: sumKmSg(ss, sg.id) }))
-        .filter(pt => pt.dist > 0)
-      if (!parts.length) {
-        display = fmtDist(sumKmSg(ss))
-      } else {
-        const allEqual = parts.every(pt => pt.dist === parts[0].dist)
-        display = allEqual
-          ? fmtDist(parts[0].dist)
-          : parts.map(pt => `${pt.nom} ${fmtDist(pt.dist)}`).join(' · ')
-      }
+      return { p, n, display: fmtDist(sumKmSg(ss, sousGroupeActif.id)), parts: null }
+    }
+    if (sousGroupes.length === 0) {
+      return { p, n, display: fmtDist(sumKmSg(ss)), parts: null }
     }
 
-    return { p, n, display }
-  }), [sessions, sousGroupes, sousGroupeActif]) // eslint-disable-line react-hooks/exhaustive-deps
+    const rawParts = sousGroupes
+      .map(sg => ({ nom: sg.nom, dist: sumKmSg(ss, sg.id) }))
+      .filter(pt => pt.dist > 0)
+
+    if (!rawParts.length) {
+      return { p, n, display: fmtDist(sumKmSg(ss)), parts: null }
+    }
+    const allEqual = rawParts.every(pt => pt.dist === rawParts[0].dist)
+    if (allEqual) {
+      return { p, n, display: fmtDist(rawParts[0].dist), parts: null }
+    }
+    return {
+      p, n,
+      display: '',
+      parts: rawParts.map(pt => ({ nom: pt.nom, dist: fmtDist(pt.dist) })),
+    }
+  }), [sessions, sousGroupes, sousGroupeActif, effectiveSgId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Donut data ────────────────────────────────────────────────────────────────
-
-  const effectiveSgId = sousGroupeActif?.id ?? (sousGroupes.length > 0 ? donutSgId : null)
 
   const intTotals = useMemo(
     () => sumIntAll(filteredSessions, intSettings, effectiveSgId),
@@ -169,85 +163,123 @@ export default function TableauDeBord({ onOpenSeance }: Props) {
     [intTotals, intSettings]
   )
 
-  // ── Week sessions (always current week regardless of period filter) ───────────
+  // ── Week bar — axe X = 7 jours, sessions par jour ────────────────────────────
 
-  const wkSessions = useMemo(() => {
-    const { from, to } = getRange('week')
-    return sessions
-      .filter(s => inRange(s.date, from, to))
-      .sort((a, b) => a.date.localeCompare(b.date) || (a.savedAt ?? '').localeCompare(b.savedAt ?? ''))
-  }, [sessions])
+  const DAY_ABBR = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam']
 
   const weekBarProps = useMemo(() => {
-    const sgId   = sousGroupeActif?.id ?? null
-    const labels = Array.from({ length: 10 }, (_, i) => 'S' + (i + 1))
-    const data:       number[] = []
-    const bgColors:   string[] = []
+    const sgId = effectiveSgId
+    const { from: wkFrom } = getRange('week')
+    if (!wkFrom) return { labels: [], datasets: [] as BarDataset[], tooltipLabel: undefined, tooltipTitle: undefined, totalSessions: 0 }
+
+    // Build 7-day structure
+    type Slot = { label: string; session: SeanceSession | null; sessionIdx: number }
+    const slots: Slot[] = []
+
+    for (let d = 0; d < 7; d++) {
+      const day = new Date(wkFrom + 'T12:00:00')
+      day.setDate(day.getDate() + d)
+      const iso     = toLocalISO(day)
+      const dayLbl  = DAY_ABBR[day.getDay()] + ' ' + day.getDate()
+      const daySess = sessions
+        .filter(s => s.date === iso)
+        .sort((a, b) => (a.savedAt ?? '').localeCompare(b.savedAt ?? ''))
+
+      if (daySess.length === 0) {
+        slots.push({ label: dayLbl, session: null, sessionIdx: 0 })
+      } else if (daySess.length === 1) {
+        slots.push({ label: dayLbl, session: daySess[0], sessionIdx: 1 })
+      } else {
+        daySess.forEach((s, i) => slots.push({ label: `${dayLbl} · ${i + 1}`, session: s, sessionIdx: i + 1 }))
+      }
+    }
+
+    const totalSessions = slots.filter(sl => sl.session).length
+    const labels:    string[] = slots.map(sl => sl.label)
+    const data:      number[] = []
+    const bgColors:  string[] = []
     const bordColors: string[] = []
 
-    for (let i = 0; i < 10; i++) {
-      if (i < wkSessions.length) {
-        const s   = wkSessions[i]
-        const e   = sgId ? s.volumes?.[sgId] : s.volumes?._all
-        const km  = e?.total ?? s.volume ?? sessionVolume(s.rows)
+    for (const sl of slots) {
+      if (!sl.session) {
+        data.push(0)
+        bgColors.push('rgba(21,96,189,.06)')
+        bordColors.push('#d8e3f0')
+      } else {
+        const s  = sl.session
+        const e  = sgId ? s.volumes?.[sgId] : s.volumes?._all
+        const km = e?.total ?? s.volume ?? sessionVolume(s.rows)
         const dom = dominantInt(s, intSettings, sgId)
         data.push(km)
         bgColors.push(INT_COLORS[dom] + '33')
         bordColors.push(INT_COLORS[dom])
-      } else {
-        data.push(0)
-        bgColors.push('rgba(21,96,189,.1)')
-        bordColors.push('#1560bd')
       }
     }
 
     const tooltipLabel = (_: number, barIdx: number) => {
-      const s = wkSessions[barIdx]
-      if (!s) return ' 0 m'
+      const sl = slots[barIdx]
+      if (!sl?.session) return []
+      const s  = sl.session
       const e  = sgId ? s.volumes?.[sgId] : s.volumes?._all
       const km = e?.total ?? s.volume ?? sessionVolume(s.rows)
-      return [
-        ' ' + fmtDist(km),
-        ...(s.name ? [s.name] : []),
-        s.date,
-      ]
+      const intLines: string[] = []
+      for (const k of intSettings.keys) {
+        const v: number = e
+          ? ((e as Record<string, number>)[k] ?? 0)
+          : s.rows.reduce((sum, r) => sum + effectiveInt(r, k), 0)
+        if (v > 0) intLines.push(` ${intSettings.labels[k]} : ${fmtDist(v)}`)
+      }
+      return [' ' + fmtDist(km), ...intLines]
     }
 
-    return {
-      labels,
-      datasets: [{ data, backgroundColor: bgColors, borderColor: bordColors, borderWidth: 2, borderRadius: 6 }] as BarDataset[],
-      tooltipLabel,
-    }
-  }, [wkSessions, sousGroupeActif, intSettings]) // eslint-disable-line react-hooks/exhaustive-deps
+    return { labels, datasets: [{ data, backgroundColor: bgColors, borderColor: bordColors, borderWidth: 2, borderRadius: 6 }] as BarDataset[], tooltipLabel, tooltipTitle: undefined, totalSessions }
+  }, [sessions, effectiveSgId, intSettings]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── Season weeks ──────────────────────────────────────────────────────────────
+  // ── Season weeks — jusqu'à la semaine courante, labels = mois ───────────────
+
+  const MONTH_ABBR = ['janv', 'févr', 'mars', 'avr', 'mai', 'juin', 'juil', 'août', 'sept', 'oct', 'nov', 'déc']
+  const MONTH_ABBR_LONG = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
+
+  function fmtWeekStart(iso: string): string {
+    const d = new Date(iso + 'T12:00:00')
+    return `${d.getDate()} ${MONTH_ABBR_LONG[d.getMonth()]}`
+  }
 
   const allSeasonWeeks = useMemo(() => {
     const { from: sFrom, to: sTo } = getRange('season')
     if (!sFrom || !sTo) return []
-    const weeks: { label: string; from: string; to: string; isCurrent: boolean }[] = []
+    const weeks: { monthLbl: string; from: string; to: string; isCurrent: boolean }[] = []
     let cur   = new Date(sFrom + 'T12:00:00')
     const end = new Date(sTo   + 'T12:00:00')
     const today = new Date(); today.setHours(0, 0, 0, 0)
-    let n = 1
+
     while (cur <= end) {
-      const wF = new Date(cur)
-      const wT = new Date(cur); wT.setDate(wT.getDate() + 6)
-      weeks.push({
-        label:     'S' + n,
-        from:      toLocalISO(wF),
-        to:        toLocalISO(wT),
-        isCurrent: today >= wF && today <= wT,
-      })
+      const wF       = new Date(cur)
+      const wT       = new Date(cur); wT.setDate(wT.getDate() + 6)
+      const isCurrent = today >= wF && today <= wT
+
+      // Show month abbr only at the first week of each new month
+      const prevFrom = weeks.length > 0 ? new Date(weeks[weeks.length - 1].from + 'T12:00:00') : null
+      const monthLbl = !prevFrom || wF.getMonth() !== prevFrom.getMonth()
+        ? MONTH_ABBR[wF.getMonth()]
+        : ''
+
+      weeks.push({ monthLbl, from: toLocalISO(wF), to: toLocalISO(wT), isCurrent })
+
+      if (isCurrent) break  // stop after current week — don't show future weeks
       cur.setDate(cur.getDate() + 7)
-      n++
     }
     return weeks
-  }, []) // season dates are fixed for the current year
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const seasonBarProps = useMemo(() => {
-    const labels = allSeasonWeeks.map(w => w.label)
-    const sgId   = sousGroupeActif?.id ?? null
+    const labels = allSeasonWeeks.map(w => w.monthLbl)
+    const sgId   = effectiveSgId
+
+    const makeTooltipTitle = (barIdx: number) => {
+      const w = allSeasonWeeks[barIdx]
+      return w ? `Semaine du ${fmtWeekStart(w.from)}` : ''
+    }
 
     if (sousGroupes.length > 0 && !sousGroupeActif) {
       // Grouped bars — one dataset per sous-groupe
@@ -257,20 +289,22 @@ export default function TableauDeBord({ onOpenSeance }: Props) {
           sumKmSg(sessions.filter(s => inRange(s.date, w.from, w.to)), sg.id)
         )
         return {
-          label:           sg.nom,
+          label:               sg.nom,
           data,
-          backgroundColor: allSeasonWeeks.map(w => w.isCurrent ? color + 'aa' : color + '33'),
-          borderColor:     allSeasonWeeks.map(w => w.isCurrent ? color : color + '66'),
-          borderWidth: 1.5,
-          borderRadius: 3,
+          backgroundColor:     allSeasonWeeks.map(w => w.isCurrent ? color + 'cc' : color + '44'),
+          borderColor:         allSeasonWeeks.map(w => w.isCurrent ? color : color + '88'),
+          borderWidth:         1.5,
+          borderRadius:        3,
+          barPercentage:       0.95,
+          categoryPercentage:  1.0,
         }
       })
       const tooltipLabel = (dsIdx: number, barIdx: number) => {
         const sg = sousGroupes[dsIdx]
         const km = (datasets[dsIdx]?.data as number[])[barIdx] ?? 0
-        return ' ' + (sg?.nom ?? '') + ': ' + fmtDist(km)
+        return ' ' + (sg?.nom ?? '') + ' : ' + fmtDist(km)
       }
-      return { labels, datasets, tooltipLabel }
+      return { labels, datasets, tooltipLabel, tooltipTitle: makeTooltipTitle }
     }
 
     // Single dataset
@@ -280,13 +314,15 @@ export default function TableauDeBord({ onOpenSeance }: Props) {
     const datasets: BarDataset[] = [{
       data,
       backgroundColor: allSeasonWeeks.map((w, i) =>
-        w.isCurrent ? 'rgba(245,196,0,.5)' : data[i] > 0 ? 'rgba(21,96,189,.18)' : 'rgba(21,96,189,.05)'
+        w.isCurrent ? 'rgba(245,196,0,.55)' : data[i] > 0 ? 'rgba(21,96,189,.22)' : 'rgba(21,96,189,.06)'
       ),
       borderColor: allSeasonWeeks.map((w, i) =>
         w.isCurrent ? '#f5c400' : data[i] > 0 ? '#1560bd' : '#d8e3f0'
       ),
-      borderWidth: 1.5,
-      borderRadius: 3,
+      borderWidth:        1.5,
+      borderRadius:       3,
+      barPercentage:      0.95,
+      categoryPercentage: 1.0,
     }]
     const tooltipLabel = (_: number, barIdx: number) => {
       const w  = allSeasonWeeks[barIdx]
@@ -294,8 +330,8 @@ export default function TableauDeBord({ onOpenSeance }: Props) {
       const n  = w ? sessions.filter(s => inRange(s.date, w.from, w.to)).length : 0
       return [' ' + fmtDist(km), ` ${n} séance${n !== 1 ? 's' : ''}`]
     }
-    return { labels, datasets, tooltipLabel }
-  }, [sessions, allSeasonWeeks, sousGroupes, sousGroupeActif]) // eslint-disable-line react-hooks/exhaustive-deps
+    return { labels, datasets, tooltipLabel, tooltipTitle: makeTooltipTitle }
+  }, [sessions, allSeasonWeeks, sousGroupes, sousGroupeActif, effectiveSgId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Recent sessions ───────────────────────────────────────────────────────────
 
@@ -348,17 +384,24 @@ export default function TableauDeBord({ onOpenSeance }: Props) {
         {kmCards.map(c => {
           const isActive = c.p === period
           const accent   = PERIOD_ACCENT[c.p] || colors.c1
-          const isDetail = c.display.includes(' · ')
           return (
             <div key={c.p}
               className={`${styles.kmCard} ${isActive ? styles.kmCardActive : ''}`}
               onClick={() => setPeriod(c.p)}
               style={isActive ? { borderColor: accent } : {}}>
               <div className={styles.kmLbl}>{PERIOD_LABELS[c.p]}</div>
-              <div className={`${styles.kmVal} ${isDetail ? styles.kmValDetail : ''}`}
-                style={{ color: accent }}>
-                {c.display}
-              </div>
+              {c.parts ? (
+                <div className={styles.kmParts}>
+                  {c.parts.map(pt => (
+                    <div key={pt.nom} className={styles.kmPart}>
+                      <span className={styles.kmPartName}>{pt.nom}</span>
+                      <span className={styles.kmPartDist} style={{ color: accent }}>{pt.dist}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className={styles.kmVal} style={{ color: accent }}>{c.display}</div>
+              )}
               <div className={styles.kmSub}>{c.n} séance{c.n !== 1 ? 's' : ''}</div>
             </div>
           )
@@ -387,10 +430,10 @@ export default function TableauDeBord({ onOpenSeance }: Props) {
           />
         </div>
 
-        {/* Bar séances de la semaine */}
+        {/* Bar entraînements de la semaine */}
         <div className={styles.chartCard}>
           <div className={styles.chartLbl}>
-            Séances de la semaine ({wkSessions.length}/10)
+            Entraînements de la semaine ({weekBarProps.totalSessions})
           </div>
           <GrapheBarres
             labels={weekBarProps.labels}
@@ -410,9 +453,9 @@ export default function TableauDeBord({ onOpenSeance }: Props) {
           labels={seasonBarProps.labels}
           datasets={seasonBarProps.datasets}
           tooltipLabel={seasonBarProps.tooltipLabel}
+          tooltipTitle={seasonBarProps.tooltipTitle}
           formatY={fmtDist}
           height={160}
-          xMaxTicks={20}
         />
       </div>
 

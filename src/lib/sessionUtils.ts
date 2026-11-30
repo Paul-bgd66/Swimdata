@@ -1,4 +1,4 @@
-import { parseDistFromDesc } from '@/lib/intensites'
+import { parseDistFromDesc, parseBlock } from '@/lib/intensites'
 import type { IntKey, IntSettings } from '@/lib/intensites'
 import { todayLocal, toLocalISO } from '@/lib/dates'
 
@@ -123,6 +123,31 @@ export function migrateRowTags(row: SeanceRow, sgNoms: string[]): SeanceRow {
   const match = sgNoms.find(n => n.toLowerCase() === name.toLowerCase())
   if (!match) return row
   return { ...row, tags: [match] }
+}
+
+// ── Normalize + recompute volumes in one pass ─────────────────────────────────
+// Shared by Historique and TableauDeBord to avoid duplication.
+export function normalizeSessionFull(
+  raw:        Record<string, unknown>,
+  sgNoms:     string[],
+  sousGroupes: { id: string; nom: string }[],
+  is:         IntSettings,
+): SeanceSession {
+  const s        = normalizeSession(raw)
+  const withTags = { ...s, rows: s.rows.map(r => migrateRowTags(r, sgNoms)) }
+  const all      = withTags.volumes?._all
+  const sumInts  = all
+    ? is.keys.reduce((acc, k) => acc + ((all as Record<string, number>)[k] ?? 0), 0)
+    : 0
+  if (!all || (all.total > 0 && sumInts === 0)) {
+    const rows = withTags.rows.map(r => {
+      if (r.manualInt !== null) return r
+      const { dist, ints } = parseBlock(r.desc, { labels: is.labels })
+      return { ...r, dist, AEC1: ints.AEC1, AEC2: ints.AEC2, AEC3: ints.AEC3, ANC: ints.ANC, ANP: ints.ANP, AEP: ints.AEP }
+    })
+    return { ...withTags, rows, volumes: computeVolumes(rows, sousGroupes, is) }
+  }
+  return withTags
 }
 
 // ── Date range helpers ─────────────────────────────────────────────────────────

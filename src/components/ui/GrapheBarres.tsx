@@ -4,32 +4,37 @@ import { useEffect, useRef } from 'react'
 import styles from './miniGraphe.module.css'
 
 export interface BarDataset {
-  label?:          string
-  data:            number[]
-  backgroundColor: string | string[]
-  borderColor:     string | string[]
-  borderWidth?:    number
-  borderRadius?:   number
+  label?:              string
+  data:                number[]
+  backgroundColor:     string | string[]
+  borderColor:         string | string[]
+  borderWidth?:        number
+  borderRadius?:       number
+  barPercentage?:      number
+  categoryPercentage?: number
 }
 
 interface GrapheBarresProps {
   labels:        string[]
   datasets:      BarDataset[]
   tooltipLabel?: (datasetIdx: number, dataIdx: number) => string | string[]
+  tooltipTitle?: (dataIdx: number) => string
   formatY?:      (v: number) => string
   height?:       number
   xMaxTicks?:    number
 }
 
 export default function GrapheBarres({
-  labels, datasets, tooltipLabel, formatY, height = 160, xMaxTicks,
+  labels, datasets, tooltipLabel, tooltipTitle, formatY, height = 160, xMaxTicks,
 }: GrapheBarresProps) {
   const canvasRef  = useRef<HTMLCanvasElement>(null)
   const chartRef   = useRef<any>(null)
   const ttRef      = useRef(tooltipLabel)
+  const ttTitleRef = useRef(tooltipTitle)
   const fmtRef     = useRef(formatY)
-  useEffect(() => { ttRef.current  = tooltipLabel }, [tooltipLabel])
-  useEffect(() => { fmtRef.current = formatY      }, [formatY])
+  useEffect(() => { ttRef.current      = tooltipLabel  }, [tooltipLabel])
+  useEffect(() => { ttTitleRef.current = tooltipTitle  }, [tooltipTitle])
+  useEffect(() => { fmtRef.current     = formatY       }, [formatY])
 
   useEffect(() => {
     const el = canvasRef.current
@@ -62,6 +67,10 @@ export default function GrapheBarres({
             legend: { display: datasets.length > 1 },
             tooltip: {
               callbacks: {
+                title: (items: any[]) => {
+                  const fn = ttTitleRef.current
+                  return fn ? fn(items[0]?.dataIndex ?? 0) : items[0]?.label ?? ''
+                },
                 label: (ctx: any) => ttRef.current
                   ? ttRef.current(ctx.datasetIndex, ctx.dataIndex)
                   : ctx.formattedValue,
