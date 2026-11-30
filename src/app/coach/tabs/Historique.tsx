@@ -25,7 +25,7 @@ const PERIODS: { id: Period; label: string }[] = [
 ]
 
 interface HistoriqueProps {
-  onOpenSeance: (session: SeanceSession) => void
+  onOpenSeance: (session: SeanceSession, readonly?: boolean) => void
 }
 
 let _period: Period = 'all'
@@ -263,7 +263,7 @@ export default function Historique({ onOpenSeance }: HistoriqueProps) {
                 {filtered.map(s => {
                   const badges = intBadges(s)
                   return (
-                    <tr key={s.id} className={styles.row} onClick={() => onOpenSeance(s)}>
+                    <tr key={s.id} className={styles.row} onClick={() => onOpenSeance(s, true)}>
                       <td className={styles.tdDate}>{formatFr(s.date)}</td>
                       <td className={styles.tdName}>{s.name || <em className={styles.muted}>Sans titre</em>}</td>
                       <td className={styles.hideXs}>
@@ -324,7 +324,7 @@ export default function Historique({ onOpenSeance }: HistoriqueProps) {
             {filtered.map(s => {
               const badges = intBadges(s)
               return (
-                <div key={s.id} className={styles.mobileCard} onClick={() => onOpenSeance(s)}>
+                <div key={s.id} className={styles.mobileCard} onClick={() => onOpenSeance(s, true)}>
                   <div className={styles.mobileCardTop}>
                     <span className={styles.mobileDate}>{formatFr(s.date)}</span>
                     <span className={styles.mobilePool}>{s.pool}</span>

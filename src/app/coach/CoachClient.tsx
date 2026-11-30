@@ -84,8 +84,9 @@ export default function CoachClient() {
   const [lang,            setLangState]       = useState('fr')
   const [coachMode,       setCoachMode]       = useState<'club' | 'indiv'>('club')
   const [toast,           setToast]           = useState('')
-  const [seanceInit,        setSeanceInit]        = useState<{ date: string; pool: string } | null>(null)
-  const [seanceOpenSession, setSeanceOpenSession] = useState<SeanceSession | null>(null)
+  const [seanceInit,         setSeanceInit]         = useState<{ date: string; pool: string } | null>(null)
+  const [seanceOpenSession,  setSeanceOpenSession]  = useState<SeanceSession | null>(null)
+  const [seanceOpenReadonly, setSeanceOpenReadonly] = useState(false)
   const seanceDirtyCheck = useRef<((proceed: () => void) => void) | null>(null)
   const [groupes,         setGroupes]         = useState<Groupe[]>([])
   const [groupeActifState, setGroupeActifState] = useState<Groupe | null>(null)
@@ -334,12 +335,13 @@ export default function CoachClient() {
                     onInitConsumed={() => setSeanceInit(null)}
                     dirtyCheckRef={seanceDirtyCheck}
                     initOpenSession={seanceOpenSession}
-                    onOpenSessionConsumed={() => setSeanceOpenSession(null)}
+                    initOpenReadonly={seanceOpenReadonly}
+                    onOpenSessionConsumed={() => { setSeanceOpenSession(null); setSeanceOpenReadonly(false) }}
                     onReturnToSource={() => setActiveTab('hist')}
                   />
                 ) : activeTab === 'hist' ? (
                   <Historique
-                    onOpenSeance={s => { setSeanceOpenSession(s); setActiveTab('seance') }}
+                    onOpenSeance={(s, ro) => { setSeanceOpenReadonly(ro ?? false); setSeanceOpenSession(s); setActiveTab('seance') }}
                   />
                 ) : activeTab === 'swimmers' ? (
                   <Nageurs />

@@ -209,11 +209,12 @@ interface SeanceProps {
   onInitConsumed?:        () => void
   dirtyCheckRef?:         React.MutableRefObject<((proceed: () => void) => void) | null>
   initOpenSession?:       SeanceSession | null
+  initOpenReadonly?:      boolean
   onOpenSessionConsumed?: () => void
   onReturnToSource?:      () => void
 }
 
-export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef, initOpenSession, onOpenSessionConsumed, onReturnToSource }: SeanceProps) {
+export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef, initOpenSession, initOpenReadonly, onOpenSessionConsumed, onReturnToSource }: SeanceProps) {
   const { club, coach, groupeActif, sousGroupes, colors, showToast, updateClub } = useCoach()
 
   const [sessions,     setSessions]     = useState<SeanceSession[]>([])
@@ -284,7 +285,7 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef, init
 
   useEffect(() => {
     if (!initOpenSession) return
-    openEdit(initOpenSession, true)
+    openEdit(initOpenSession, true, initOpenReadonly ?? false)
     onOpenSessionConsumed?.()
   }, [initOpenSession]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -297,14 +298,14 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef, init
     setView('edit')
   }
 
-  function openEdit(s: SeanceSession, fromExternal = false) {
+  function openEdit(s: SeanceSession, fromExternal = false, startReadonly = false) {
     const rows = s.rows.map(r => {
       if (r.manualInt !== null) return r
       const { dist, ints } = parseBlock(r.desc, { labels: intSettings.labels })
       return { ...r, dist, AEC1: ints.AEC1, AEC2: ints.AEC2, AEC3: ints.AEC3, ANC: ints.ANC, ANP: ints.ANP, AEP: ints.AEP }
     })
     setEditing({ ...s, rows })
-    setReadonly(false)
+    setReadonly(startReadonly)
     setIsDirty(false)
     setWasOpenedExternally(fromExternal)
     setView('edit')
@@ -623,6 +624,12 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef, init
         <span className={styles.editorTitle}>
           {readonly ? 'Séance' : (isSaved ? 'Modifier la séance' : 'Nouvelle séance')}
         </span>
+        {readonly && (
+          <button className={styles.saveTopBtn} type="button" style={{ background: colors.c1 }}
+            onClick={() => setReadonly(false)}>
+            Modifier
+          </button>
+        )}
         {!readonly && (
           <button className={styles.saveTopBtn} type="button" style={{ background: colors.c1 }}
             onClick={handleSave} disabled={saving}>
@@ -771,20 +778,17 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef, init
       {/* Footer actions */}
       <div className={styles.footerActions}>
         {!readonly && (
-          <>
-            <button className={styles.btnPrimary} type="button" style={{ background: colors.c1 }}
-              onClick={handleSave} disabled={saving}>
-              {saving ? 'Enregistrement…' : 'Enregistrer'}
-            </button>
-            <button className={styles.btnOutline} type="button" onClick={handleDuplicate}>Dupliquer</button>
-          </>
+          <button className={styles.btnPrimary} type="button" style={{ background: colors.c1 }}
+            onClick={handleSave} disabled={saving}>
+            {saving ? 'Enregistrement…' : 'Enregistrer'}
+          </button>
         )}
+        <button className={styles.btnOutline} type="button" onClick={handleDuplicate}>Dupliquer</button>
         <button className={styles.btnOutline} type="button" onClick={handlePrint}>Imprimer</button>
         <button className={styles.btnOutline} type="button" onClick={() => { setEmailTo(''); setEmailMod(true) }}>
           Envoyer par email
         </button>
         <button className={styles.btnOutline} type="button" onClick={handleExportXlsx}>Exporter .xlsx</button>
-        {readonly && <button className={styles.btnOutline} type="button" onClick={() => openEdit(editing)}>Modifier</button>}
         {!readonly && isSaved && (
           <button className={styles.btnDanger} type="button" onClick={handleDelete}>Supprimer</button>
         )}
