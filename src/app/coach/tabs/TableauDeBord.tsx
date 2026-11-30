@@ -173,29 +173,30 @@ export default function TableauDeBord({ onOpenSeance }: Props) {
     if (!wkFrom) return { labels: [], datasets: [] as BarDataset[], tooltipLabel: undefined, tooltipTitle: undefined, totalSessions: 0 }
 
     // Build 7-day structure
-    type Slot = { label: string; session: SeanceSession | null; sessionIdx: number }
+    type Slot = { label: string | string[]; session: SeanceSession | null; sessionIdx: number }
     const slots: Slot[] = []
 
     for (let d = 0; d < 7; d++) {
       const day = new Date(wkFrom + 'T12:00:00')
       day.setDate(day.getDate() + d)
       const iso     = toLocalISO(day)
-      const dayLbl  = DAY_ABBR[day.getDay()] + ' ' + day.getDate()
+      const dayAbbr = DAY_ABBR[day.getDay()]
+      const dayNum  = String(day.getDate())
       const daySess = sessions
         .filter(s => s.date === iso)
         .sort((a, b) => (a.savedAt ?? '').localeCompare(b.savedAt ?? ''))
 
       if (daySess.length === 0) {
-        slots.push({ label: dayLbl, session: null, sessionIdx: 0 })
+        slots.push({ label: [dayAbbr, dayNum], session: null, sessionIdx: 0 })
       } else if (daySess.length === 1) {
-        slots.push({ label: dayLbl, session: daySess[0], sessionIdx: 1 })
+        slots.push({ label: [dayAbbr, dayNum], session: daySess[0], sessionIdx: 1 })
       } else {
-        daySess.forEach((s, i) => slots.push({ label: `${dayLbl} · ${i + 1}`, session: s, sessionIdx: i + 1 }))
+        daySess.forEach((s, i) => slots.push({ label: [dayAbbr, dayNum + '·' + (i + 1)], session: s, sessionIdx: i + 1 }))
       }
     }
 
     const totalSessions = slots.filter(sl => sl.session).length
-    const labels:    string[] = slots.map(sl => sl.label)
+    const labels = slots.map(sl => sl.label)
     const data:      number[] = []
     const bgColors:  string[] = []
     const bordColors: string[] = []
@@ -447,6 +448,8 @@ export default function TableauDeBord({ onOpenSeance }: Props) {
             tooltipLabel={weekBarProps.tooltipLabel}
             formatY={fmtDist}
             height={180}
+            xMaxRotation={0}
+            xMinRotation={0}
           />
         </div>
 

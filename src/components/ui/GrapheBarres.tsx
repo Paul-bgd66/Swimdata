@@ -15,7 +15,7 @@ export interface BarDataset {
 }
 
 interface GrapheBarresProps {
-  labels:        string[]
+  labels:        (string | string[])[]
   datasets:      BarDataset[]
   tooltipLabel?: (datasetIdx: number, dataIdx: number) => string | string[]
   tooltipTitle?: (dataIdx: number) => string
@@ -52,15 +52,14 @@ export default function GrapheBarres({
   useEffect(() => { ttTitleRef.current = tooltipTitle  }, [tooltipTitle])
   useEffect(() => { fmtRef.current     = formatY       }, [formatY])
 
-  // Size the canvas explicitly when scrollable so Chart.js uses a fixed pixel width.
+  // Set CSS dimensions only — Chart.js handles the DPR backing buffer itself.
+  // Setting canvas.width = w * dpr here would cause double scaling (Chart.js reads style.width
+  // as logical px then multiplies by dpr again, resulting in a 1/dpr² size on retina screens).
   useEffect(() => {
     if (!scrollable || !labels.length || !canvasRef.current || !wrapRef.current) return
-    const dpr   = window.devicePixelRatio || 1
     const wrapW = wrapRef.current.getBoundingClientRect().width
     const w     = Math.max(labels.length * barWidthPx + Y_AXIS_W + 8, wrapW > 0 ? wrapW : 0)
     const el    = canvasRef.current
-    el.width  = Math.round(w * dpr)
-    el.height = Math.round(height * dpr)
     el.style.width  = w + 'px'
     el.style.height = height + 'px'
   }, [labels, scrollable, barWidthPx, height])
@@ -214,7 +213,7 @@ export default function GrapheBarres({
   if (scrollable) return (
     <div ref={wrapRef} style={{ position: 'relative', height, overflow: 'hidden' }}>
       {/* Fixed Y-axis overlay — redrawn from chart scale after each draw */}
-      <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: Y_AXIS_W, zIndex: 1, overflow: 'hidden' }}>
+      <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: Y_AXIS_W, zIndex: 2, overflow: 'hidden', willChange: 'transform' }}>
         <canvas ref={yCanvasRef} />
       </div>
       {/* Scrollable bar area */}
