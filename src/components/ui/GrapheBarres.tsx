@@ -91,9 +91,9 @@ export default function GrapheBarres({
         },
         plugins: scrollable ? [{
           id: 'yAxis',
-          afterDraw: () => {
+          afterDraw: (chart: any) => {
             if (destroyed) return
-            const scale = chartRef.current?.scales?.y
+            const scale = chart.scales?.y
             if (scale?.ticks?.length) {
               const items: { label: string; y: number }[] = []
               for (const tick of scale.ticks) {
