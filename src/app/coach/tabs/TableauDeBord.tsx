@@ -462,6 +462,11 @@ export default function TableauDeBord({ onOpenSeance }: Props) {
           tooltipTitle={seasonBarProps.tooltipTitle}
           formatY={fmtDist}
           height={160}
+          scrollable
+          barWidthPx={28}
+          xAutoSkip={false}
+          xMaxRotation={0}
+          xMinRotation={0}
         />
       </div>
 

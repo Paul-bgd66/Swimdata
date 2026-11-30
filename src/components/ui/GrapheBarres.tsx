@@ -22,19 +22,48 @@ interface GrapheBarresProps {
   formatY?:      (v: number) => string
   height?:       number
   xMaxTicks?:    number
+  scrollable?:   boolean
+  barWidthPx?:   number
+  xAutoSkip?:    boolean
+  xMaxRotation?: number
+  xMinRotation?: number
 }
 
+const Y_AXIS_W = 44  // px reserved for the fixed Y-axis overlay when scrollable
+
 export default function GrapheBarres({
-  labels, datasets, tooltipLabel, tooltipTitle, formatY, height = 160, xMaxTicks,
+  labels, datasets, tooltipLabel, tooltipTitle, formatY,
+  height = 160, xMaxTicks,
+  scrollable = false, barWidthPx = 28,
+  xAutoSkip, xMaxRotation, xMinRotation,
 }: GrapheBarresProps) {
   const canvasRef  = useRef<HTMLCanvasElement>(null)
+  const yCanvasRef = useRef<HTMLCanvasElement>(null)
+  const scrollRef  = useRef<HTMLDivElement>(null)
+  const wrapRef    = useRef<HTMLDivElement>(null)
   const chartRef   = useRef<any>(null)
   const ttRef      = useRef(tooltipLabel)
   const ttTitleRef = useRef(tooltipTitle)
   const fmtRef     = useRef(formatY)
+  const isDragging = useRef(false)
+  const dragX      = useRef(0)
+  const dragSL     = useRef(0)
   useEffect(() => { ttRef.current      = tooltipLabel  }, [tooltipLabel])
   useEffect(() => { ttTitleRef.current = tooltipTitle  }, [tooltipTitle])
   useEffect(() => { fmtRef.current     = formatY       }, [formatY])
+
+  // Size the canvas explicitly when scrollable so Chart.js uses a fixed pixel width.
+  useEffect(() => {
+    if (!scrollable || !labels.length || !canvasRef.current || !wrapRef.current) return
+    const dpr   = window.devicePixelRatio || 1
+    const wrapW = wrapRef.current.getBoundingClientRect().width
+    const w     = Math.max(labels.length * barWidthPx + Y_AXIS_W + 8, wrapW > 0 ? wrapW : 0)
+    const el    = canvasRef.current
+    el.width  = Math.round(w * dpr)
+    el.height = Math.round(height * dpr)
+    el.style.width  = w + 'px'
+    el.style.height = height + 'px'
+  }, [labels, scrollable, barWidthPx, height])
 
   useEffect(() => {
     const el = canvasRef.current
@@ -50,6 +79,60 @@ export default function GrapheBarres({
       const muted  = cs.getPropertyValue('--muted').trim()  || '#7a90b0'
       const border = cs.getPropertyValue('--border').trim() || '#eef2f8'
 
+      // Draw the Y axis on the fixed overlay canvas by reading tick positions from the main chart.
+      const drawOverlay = () => {
+        const chart = chartRef.current
+        const yc    = yCanvasRef.current
+        if (!chart || !yc) return
+        const scale = chart.scales?.y
+        if (!scale?.ticks?.length) return
+
+        const dpr = window.devicePixelRatio || 1
+        const W   = Y_AXIS_W
+        const H   = chart.height
+        yc.width  = Math.round(W * dpr)
+        yc.height = Math.round(H * dpr)
+        yc.style.width  = W + 'px'
+        yc.style.height = H + 'px'
+        const ctx2 = yc.getContext('2d')
+        if (!ctx2) return
+        ctx2.scale(dpr, dpr)
+
+        const cs2    = getComputedStyle(yc)
+        const bg     = cs2.getPropertyValue('--card').trim()   || '#ffffff'
+        const muted2 = cs2.getPropertyValue('--muted').trim()  || '#7a90b0'
+        const grid2  = cs2.getPropertyValue('--border').trim() || '#eef2f8'
+
+        ctx2.fillStyle = bg
+        ctx2.fillRect(0, 0, W, H)
+
+        ctx2.font         = '9px system-ui, sans-serif'
+        ctx2.textAlign    = 'right'
+        ctx2.textBaseline = 'middle'
+
+        for (const tick of scale.ticks) {
+          const y = scale.getPixelForValue(tick.value)
+          if (y < scale.top - 1 || y > scale.bottom + 1) continue
+          ctx2.strokeStyle = grid2
+          ctx2.lineWidth   = 1
+          ctx2.beginPath()
+          ctx2.moveTo(W - 5, y)
+          ctx2.lineTo(W,     y)
+          ctx2.stroke()
+          ctx2.fillStyle = muted2
+          const lbl = fmtRef.current ? fmtRef.current(Number(tick.value)) : String(tick.value)
+          ctx2.fillText(lbl, W - 7, y)
+        }
+
+        ctx2.strokeStyle = grid2
+        ctx2.lineWidth   = 1
+        ctx2.beginPath()
+        ctx2.moveTo(W - 0.5, scale.top)
+        ctx2.lineTo(W - 0.5, scale.bottom)
+        ctx2.stroke()
+      }
+
+      let overlayReady = false
       chartRef.current = new Chart(el, {
         type: 'bar',
         data: {
@@ -60,9 +143,24 @@ export default function GrapheBarres({
             borderRadius: d.borderRadius ?? 4,
           })),
         },
+        plugins: scrollable ? [{
+          id: 'yOverlay',
+          afterDraw: () => {
+            if (destroyed) return
+            drawOverlay()
+            if (!overlayReady) {
+              overlayReady = true
+              requestAnimationFrame(() => {
+                if (!destroyed && scrollRef.current)
+                  scrollRef.current.scrollLeft = scrollRef.current.scrollWidth
+              })
+            }
+          },
+        }] : [],
         options: {
-          responsive:          true,
+          responsive:          !scrollable,
           maintainAspectRatio: false,
+          animation:           scrollable ? { duration: 0 } : undefined,
           plugins: {
             legend: { display: datasets.length > 1 },
             tooltip: {
@@ -83,7 +181,10 @@ export default function GrapheBarres({
               ticks: {
                 font:  { size: 9 },
                 color: muted,
-                ...(xMaxTicks ? { maxTicksLimit: xMaxTicks } : {}),
+                ...(xMaxTicks                 ? { maxTicksLimit: xMaxTicks    } : {}),
+                ...(xAutoSkip    !== undefined ? { autoSkip:      xAutoSkip    } : {}),
+                ...(xMaxRotation !== undefined ? { maxRotation:   xMaxRotation } : {}),
+                ...(xMinRotation !== undefined ? { minRotation:   xMinRotation } : {}),
               },
             },
             y: {
@@ -96,6 +197,7 @@ export default function GrapheBarres({
                   ? { callback: (v: string | number) => fmtRef.current!(Number(v)) }
                   : {}),
               },
+              ...(scrollable ? { afterFit: (s: any) => { s.width = Y_AXIS_W } } : {}),
             },
           },
         },
@@ -108,6 +210,35 @@ export default function GrapheBarres({
       chartRef.current = null
     }
   }, [labels, datasets]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (scrollable) return (
+    <div ref={wrapRef} style={{ position: 'relative', height, overflow: 'hidden' }}>
+      {/* Fixed Y-axis overlay — redrawn from chart scale after each draw */}
+      <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: Y_AXIS_W, zIndex: 1, overflow: 'hidden' }}>
+        <canvas ref={yCanvasRef} />
+      </div>
+      {/* Scrollable bar area */}
+      <div
+        ref={scrollRef}
+        style={{ position: 'absolute', inset: 0, overflowX: 'auto', cursor: 'grab' }}
+        onMouseDown={e => {
+          isDragging.current = true
+          dragX.current  = e.clientX
+          dragSL.current = scrollRef.current?.scrollLeft ?? 0
+          if (scrollRef.current) scrollRef.current.style.cursor = 'grabbing'
+          e.preventDefault()
+        }}
+        onMouseMove={e => {
+          if (!isDragging.current || !scrollRef.current) return
+          scrollRef.current.scrollLeft = dragSL.current - (e.clientX - dragX.current)
+        }}
+        onMouseUp={()    => { isDragging.current = false; if (scrollRef.current) scrollRef.current.style.cursor = 'grab' }}
+        onMouseLeave={() => { isDragging.current = false; if (scrollRef.current) scrollRef.current.style.cursor = 'grab' }}
+      >
+        <canvas ref={canvasRef} style={{ display: 'block' }} />
+      </div>
+    </div>
+  )
 
   return (
     <div className={styles.wrap} style={{ height }}>
