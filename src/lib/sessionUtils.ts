@@ -127,11 +127,15 @@ export function migrateRowTags(row: SeanceRow, sgNoms: string[]): SeanceRow {
 
 // ── Date range helpers ─────────────────────────────────────────────────────────
 
-export type PeriodFilter = 'all' | 'week' | 'month' | 'season' | 'custom'
+export type PeriodFilter = 'all' | 'day' | 'week' | 'month' | 'season' | 'custom'
 
 export function getRange(period: Exclude<PeriodFilter, 'custom'>): { from: string | null; to: string | null } {
   if (period === 'all') return { from: null, to: null }
   const now = new Date()
+  if (period === 'day') {
+    const d = toLocalISO(now)
+    return { from: d, to: d }
+  }
   if (period === 'week') {
     const day = now.getDay() || 7
     const mon = new Date(now); mon.setDate(now.getDate() - (day - 1))
@@ -158,6 +162,26 @@ export function inRange(date: string, from: string | null, to: string | null): b
 
 export function sumKm(sessions: SeanceSession[]): number {
   return sessions.reduce((s, sess) => s + (sess.volume || sessionVolume(sess.rows)), 0)
+}
+
+// Sum km across sessions for a specific sous-groupe (or _all when omitted).
+export function sumKmSg(sessions: SeanceSession[], sousGroupeId?: string | null): number {
+  return sessions.reduce((s, sess) => {
+    const e = sousGroupeId ? sess.volumes?.[sousGroupeId] : sess.volumes?._all
+    return s + (e?.total ?? sess.volume ?? sessionVolume(sess.rows))
+  }, 0)
+}
+
+// Sum km per sous-groupe for a list of sessions (returns a map { sgId → km }).
+export function sumKmBySg(
+  sessions: SeanceSession[],
+  sousGroupes: { id: string }[]
+): Record<string, number> {
+  const r: Record<string, number> = {}
+  for (const sg of sousGroupes) {
+    r[sg.id] = sessions.reduce((s, sess) => s + (sess.volumes?.[sg.id]?.total ?? 0), 0)
+  }
+  return r
 }
 
 // Sum intensities across sessions, respecting sous-groupe filter when provided.
