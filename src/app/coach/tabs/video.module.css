@@ -358,6 +358,117 @@ button.annRow:hover .annTs { color: var(--c1); }
   line-height: 1;
 }
 
+/* ── Annotation capture form (in-player) ── */
+.annBtnAnnotate {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  background: color-mix(in srgb, var(--c1) 10%, transparent);
+  color: var(--c1);
+  border: 1.5px solid var(--c1);
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-family: 'DM Sans', var(--font-dm), sans-serif;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+  text-align: center;
+}
+.annBtnAnnotate:hover { background: color-mix(in srgb, var(--c1) 18%, transparent); }
+
+.annFormCapture {
+  margin-top: 10px;
+  background: var(--bg);
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.annCapTime {
+  font-size: 0.75rem;
+  color: var(--muted);
+  font-family: 'DM Mono', monospace;
+  margin-bottom: 8px;
+}
+
+.annFormRow {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.annFormText {
+  flex: 1;
+  min-width: 120px;
+  background: var(--card);
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-family: 'DM Sans', var(--font-dm), sans-serif;
+  font-size: 0.82rem;
+  color: var(--text);
+  outline: none;
+  -webkit-appearance: none;
+}
+.annFormText:focus { border-color: var(--c1); }
+
+.annDurSelect {
+  flex-shrink: 0;
+  background: var(--card);
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 8px;
+  font-size: 0.82rem;
+  color: var(--text);
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%238899aa' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  padding-right: 24px;
+}
+.annDurSelect:focus { border-color: var(--c1); }
+
+.annCustomDur {
+  width: 60px;
+  flex-shrink: 0;
+  background: var(--card);
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 8px;
+  font-size: 0.82rem;
+  color: var(--text);
+  outline: none;
+  -webkit-appearance: none;
+  appearance: textfield;
+}
+.annCustomDur:focus { border-color: var(--c1); }
+
+.annEditRow {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  flex: 1;
+}
+
+.annEditBtn {
+  background: none;
+  border: none;
+  color: var(--c1);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+  flex-shrink: 0;
+  transition: background 0.15s;
+}
+.annEditBtn:hover { background: color-mix(in srgb, var(--c1) 10%, transparent); }
+
 /* ── Confirm ── */
 .confirmOverlay {
   position: fixed;
