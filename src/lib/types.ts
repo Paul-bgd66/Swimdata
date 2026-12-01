@@ -60,7 +60,8 @@ export interface Perf {
 
 export interface VideoAnnotation {
   id:   string
-  t:    number   // secondes
+  t:    number    // début en secondes
+  d?:   number    // durée en secondes (absent = ponctuel, affiché 3 s)
   text: string
 }
 
