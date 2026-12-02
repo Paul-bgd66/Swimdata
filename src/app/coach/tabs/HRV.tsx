@@ -159,25 +159,32 @@ export default function CoachHRV() {
         if (fc    == null) fc    = clientM.fc
       }
 
-      if (!aiOk) {
-        setUploadWarn(true)
-        setUploadMsg('Commentaire IA indisponible — mesure enregistrée.')
-      }
-
       const entry: HrvEntry = { date, rmssd, fc, note, source: 'rr', commentaire }
 
-      await fetch('/api/hrv', {
+      const r2      = await fetch('/api/hrv', {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ clubId: club.id, coachId: coach.id, entries: [{ nageur_nom: nageurName, ...entry }] }),
       })
+      const r2text  = await r2.text()
+      let   r2data: Record<string, unknown> = {}
+      try { r2data = JSON.parse(r2text) } catch { /* ignore */ }
+      if (!r2.ok) throw new Error((r2data.error as string) || 'Mesure non enregistrée — réessaie.')
 
+      // PUT confirmé → on met à jour l'UI
       setData(prev => prev.map(n => n.id !== selected.id ? n : {
         ...n,
         entries: [...n.entries.filter(e => e.date !== entry.date), entry]
           .sort((a, b) => a.date.localeCompare(b.date)),
       }))
-      showToast(aiOk ? 'Mesure ajoutée ✓' : 'Mesure ajoutée (sans IA) ✓')
+      if (aiOk) {
+        showToast('Mesure ajoutée ✓')
+      } else {
+        setUploadWarn(true)
+        setUploadMsg('Commentaire IA indisponible — mesure enregistrée.')
+        showToast('Mesure ajoutée (sans IA) ✓')
+      }
     } catch (e) {
+      setUploadWarn(false)
       setUploadMsg((e as Error).message)
     } finally {
       setUploading(false)

@@ -256,35 +256,8 @@ export default async function handler(req) {
     rmssd,
   };
 
-  // ── Sauvegarde Supabase ──
-  if (clubId && coachId) {
-    try {
-      const supabase = createClient(
-        process.env.SUPABASE_URL,
-        process.env.SUPABASE_SERVICE_KEY
-      );
-
-      const { error: dbErr } = await supabase.from('hrv').insert({
-        club_id: clubId,
-        coach_id: coachId,
-        nageur_nom: nageur,
-        date: entry.date,
-        note: entry.note,
-        fc: entry.fc,
-        rmssd: entry.rmssd,
-        commentaire: entry.commentaire,
-        source: entry.source,
-      });
-
-      if (dbErr) {
-        // On log l'erreur mais on retourne quand même le résultat calculé
-        console.error('Supabase insert error:', dbErr.message);
-      }
-    } catch (err) {
-      console.error('Supabase error:', err.message);
-    }
-  }
-
+  // La sauvegarde Supabase est faite côté client via PUT (upsert).
+  // Le POST est compute-only : métriques + commentaire Claude.
   return json(null, 200, entry);
 }
 
