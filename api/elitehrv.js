@@ -1,14 +1,15 @@
 export const config = { runtime: 'nodejs', maxDuration: 60 };
 
-// /api/elitehrv.js
+// /api/elitehrv.js (JWT requis)
 // POST { url }  → suit les redirections, télécharge le ZIP EliteHRV, extrait le fichier RR le plus récent, retourne { raw: string }
 
 import JSZip from 'jszip';
+import { resolveAuth } from './_auth.js';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
 };
 
 function json(status, body) {
@@ -35,6 +36,9 @@ function isAllowed(hostname) {
 export default async function handler(req) {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   if (req.method !== 'POST') return json(405, { error: 'Method not allowed' });
+
+  const auth = await resolveAuth(req);
+  if (auth.error) return json(auth.status, { error: auth.error });
 
   let body;
   try { body = await req.json(); } catch { return json(400, { error: 'Invalid JSON' }); }

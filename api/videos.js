@@ -1,10 +1,12 @@
-// /api/videos.js
-// GET  ?clubId=&coachId=                        → swimmers + métadonnées vidéos groupés
-// GET  ?clubId=&coachId=&storagePath=           → signed URL (1h)
-// POST { clubId, coachId, swimmerId, ... }      → insert métadonnées
-// DELETE ?clubId=&coachId=&videoId=&storagePath= → supprime row + fichier storage
+// /api/videos.js (JWT requis sur toutes les méthodes)
+// GET               → liste vidéos (nageur filtré à ses propres vidéos)
+// GET ?storagePath= → signed URL (1h)
+// POST              → insert métadonnées
+// DELETE            → supprime row + fichier storage
+// PATCH             → mise à jour title/notes/annotations
 
 import { createClient } from '@supabase/supabase-js';
+import { resolveAuth } from './_auth.js';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -26,19 +28,17 @@ function supabase() {
 export default async function handler(req) {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
 
+  const auth = await resolveAuth(req);
+  if (auth.error) return json(null, auth.status, { error: auth.error });
+
+  const { clubId, coachId } = auth;
   const url = new URL(req.url);
-  const clubId = url.searchParams.get('clubId');
-  const coachId = url.searchParams.get('coachId');
+  const sb = supabase();
 
   // ── GET signed URL ─────────────────────────────────────────────────
   if (req.method === 'GET' && url.searchParams.get('storagePath')) {
-    if (!clubId || !coachId) return json(null, 400, { error: 'clubId and coachId required' });
     const storagePath = url.searchParams.get('storagePath');
-
-    const { data, error } = await supabase().storage
-      .from('videos')
-      .createSignedUrl(storagePath, 3600);
-
+    const { data, error } = await sb.storage.from('videos').createSignedUrl(storagePath, 3600);
     if (error) {
       console.error('[videos signedUrl]', JSON.stringify(error));
       return json(null, 500, { error: error.message });
@@ -48,15 +48,13 @@ export default async function handler(req) {
 
   // ── GET list ───────────────────────────────────────────────────────
   if (req.method === 'GET') {
-    if (!clubId || !coachId) return json(null, 400, { error: 'clubId and coachId required' });
-
-    const { data, error } = await supabase()
-      .from('videos')
+    let q = sb.from('videos')
       .select('id, swimmer_id, swimmer_prenom, swimmer_nom, name, title, date, type, mime, notes, storage_path, annotations')
       .eq('club_id', clubId)
-      .eq('coach_id', coachId)
-      .order('date', { ascending: false });
-
+      .eq('coach_id', coachId);
+    // Nageur : limité à ses propres vidéos
+    if (auth.kind === 'nageur') q = q.eq('swimmer_id', auth.nageurId);
+    const { data, error } = await q.order('date', { ascending: false });
     if (error) {
       console.error('[videos GET]', JSON.stringify(error));
       return json(null, 500, { error: error.message });
@@ -67,18 +65,11 @@ export default async function handler(req) {
       const sid = row.swimmer_id;
       if (!map[sid]) map[sid] = { id: sid, prenom: row.swimmer_prenom, nom: row.swimmer_nom, videos: [] };
       map[sid].videos.push({
-        id:           row.id,
-        name:         row.name,
-        title:        row.title || row.name,
-        date:         row.date,
-        type:         row.type,
-        mime:         row.mime || '',
-        notes:        row.notes || '',
-        storage_path: row.storage_path,
-        annotations:  row.annotations || [],
+        id: row.id, name: row.name, title: row.title || row.name, date: row.date,
+        type: row.type, mime: row.mime || '', notes: row.notes || '',
+        storage_path: row.storage_path, annotations: row.annotations || [],
       });
     });
-
     return json(null, 200, Object.values(map));
   }
 
@@ -86,29 +77,23 @@ export default async function handler(req) {
   if (req.method === 'POST') {
     let body;
     try { body = await req.json(); } catch { return json(null, 400, { error: 'Invalid JSON' }); }
-    const { clubId: cid, coachId: coid, swimmerId, swimmerPrenom, swimmerNom,
+    const { swimmerId, swimmerPrenom, swimmerNom,
             videoId, name, title, date, type, mime, notes, storagePath, annotations } = body;
-    if (!cid || !coid || !swimmerId || !videoId || !storagePath) {
-      return json(null, 400, { error: 'clubId, coachId, swimmerId, videoId, storagePath required' });
+    if (!swimmerId || !videoId || !storagePath) {
+      return json(null, 400, { error: 'swimmerId, videoId, storagePath required' });
     }
+    // Nageur : vérifie qu'il uploade pour lui-même
+    if (auth.kind === 'nageur' && swimmerId !== auth.nageurId)
+      return json(null, 403, { error: 'Non autorisé' });
 
-    const { error } = await supabase().from('videos').insert({
-      id:            videoId,
-      club_id:       cid,
-      coach_id:      coid,
-      swimmer_id:    swimmerId,
-      swimmer_prenom: swimmerPrenom || '',
-      swimmer_nom:   swimmerNom || '',
-      name:          name || title || '',
-      title:         title || name || '',
-      date:          date || new Date().toISOString().slice(0, 10),
-      type:          type || 'coach',
-      mime:          mime || '',
-      notes:         notes || '',
-      storage_path:  storagePath,
-      annotations:   annotations || [],
+    const { error } = await sb.from('videos').insert({
+      id: videoId, club_id: clubId, coach_id: coachId,
+      swimmer_id: swimmerId, swimmer_prenom: swimmerPrenom || '', swimmer_nom: swimmerNom || '',
+      name: name || title || '', title: title || name || '',
+      date: date || new Date().toISOString().slice(0, 10),
+      type: type || 'coach', mime: mime || '', notes: notes || '',
+      storage_path: storagePath, annotations: annotations || [],
     });
-
     if (error) {
       console.error('[videos POST]', JSON.stringify(error));
       return json(null, 500, { error: error.message });
@@ -118,48 +103,37 @@ export default async function handler(req) {
 
   // ── DELETE row + storage ───────────────────────────────────────────
   if (req.method === 'DELETE') {
-    if (!clubId || !coachId) return json(null, 400, { error: 'clubId and coachId required' });
-    const videoId = url.searchParams.get('videoId');
+    const videoId     = url.searchParams.get('videoId');
     const storagePath = url.searchParams.get('storagePath');
     if (!videoId) return json(null, 400, { error: 'videoId required' });
 
-    const sb = supabase();
+    // Nageur : vérifie que la vidéo lui appartient
+    if (auth.kind === 'nageur') {
+      const { data: row } = await sb.from('videos').select('swimmer_id').eq('id', videoId).maybeSingle();
+      if (!row || row.swimmer_id !== auth.nageurId) return json(null, 403, { error: 'Non autorisé' });
+    }
+
     const { error: dbErr } = await sb.from('videos').delete()
       .eq('id', videoId).eq('club_id', clubId).eq('coach_id', coachId);
     if (dbErr) {
       console.error('[videos DELETE db]', JSON.stringify(dbErr));
       return json(null, 500, { error: dbErr.message });
     }
-
     if (storagePath) {
       const { error: storageErr } = await sb.storage.from('videos').remove([storagePath]);
       if (storageErr) console.error('[videos DELETE storage]', JSON.stringify(storageErr));
     }
-
     return json(null, 200, { ok: true });
   }
 
-  // ── PATCH title / notes / annotations ─────────────────────────────────────
+  // ── PATCH title / notes / annotations ─────────────────────────────
   if (req.method === 'PATCH') {
-    const auth  = req.headers.get('Authorization') || '';
-    const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
-    if (!token) return json(null, 401, { error: 'Authorization required' });
-
-    const { data: { user }, error: authErr } = await supabase().auth.getUser(token);
-    if (authErr || !user) return json(null, 401, { error: 'Invalid token' });
+    if (auth.kind !== 'coach') return json(null, 403, { error: 'Coach uniquement' });
 
     let body;
     try { body = await req.json(); } catch { return json(null, 400, { error: 'Invalid JSON' }); }
-    const { clubId: cid, coachId: coid, videoId, title, notes, annotations } = body || {};
-    if (!cid || !coid || !videoId) return json(null, 400, { error: 'clubId, coachId, videoId required' });
-
-    const { data: coachRow, error: coachErr } = await supabase()
-      .from('coaches')
-      .select('club_id')
-      .or(`user_id.eq.${user.id},id.eq.${user.id}`)
-      .eq('club_id', cid)
-      .maybeSingle();
-    if (coachErr || !coachRow) return json(null, 403, { error: 'Not a coach of this club' });
+    const { videoId, title, notes, annotations } = body || {};
+    if (!videoId) return json(null, 400, { error: 'videoId required' });
 
     const patch = {};
     if (title       !== undefined) { patch.title = title; patch.name = title; }
@@ -167,9 +141,8 @@ export default async function handler(req) {
     if (annotations !== undefined) patch.annotations = annotations;
     if (!Object.keys(patch).length) return json(null, 400, { error: 'Nothing to update' });
 
-    const { error } = await supabase()
-      .from('videos').update(patch)
-      .eq('id', videoId).eq('club_id', cid).eq('coach_id', coid);
+    const { error } = await sb.from('videos').update(patch)
+      .eq('id', videoId).eq('club_id', clubId).eq('coach_id', coachId);
     if (error) return json(null, 500, { error: error.message });
     return json(null, 200, { ok: true });
   }

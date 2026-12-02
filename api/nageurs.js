@@ -1,8 +1,10 @@
-// /api/nageurs.js
-// GET    ?coachId=xxx&clubId=yyy → liste des nageurs actifs d'un coach
-// DELETE ?id=xxx                 → soft-delete (active = false)
+// /api/nageurs.js (JWT requis sur toutes les méthodes)
+// GET    → liste des nageurs actifs du coach authentifié
+// PATCH  → mise à jour groupe/nom (coach uniquement, même club)
+// DELETE → soft-delete (coach uniquement, même club)
 
 import { createClient } from '@supabase/supabase-js';
+import { resolveAuth } from './_auth.js';
 
 export const config = { runtime: 'edge' };
 
@@ -74,7 +76,7 @@ export default async function handler(req) {
 
   if (req.method !== 'GET') return json(405, { error: 'Method not allowed' });
 
-  // ?self=1 — returns active status for the authenticated user (used by login/swimmer checks)
+  // ?self=1 — retourne le statut actif du nageur authentifié (utilisé au login)
   if (url.searchParams.get('self') === '1') {
     const authHeader = (req.headers.get('Authorization') || '').trim();
     if (!authHeader.startsWith('Bearer ')) return json(401, { error: 'Auth required' });
@@ -84,16 +86,18 @@ export default async function handler(req) {
     return json(200, { active: data?.active ?? true });
   }
 
-  const coachId = url.searchParams.get('coachId');
-  const clubId = url.searchParams.get('clubId');
+  // GET général : coach uniquement — liste ses propres nageurs actifs
+  const auth = await resolveAuth(req);
+  if (auth.error) return json(auth.status, { error: auth.error });
+  if (auth.kind !== 'coach') return json(403, { error: 'Coach uniquement' });
 
-  if (!coachId && !clubId) return json(400, { error: 'coachId ou clubId requis' });
-
-  let query = sb.from('nageurs').select('id, prenom, nom, email, groupe_id, created_at').eq('active', true);
-  if (coachId) query = query.eq('coach_id', coachId);
-  if (clubId) query = query.eq('club_id', clubId);
-
-  const { data, error } = await query.order('created_at', { ascending: true });
+  const { data, error } = await sb
+    .from('nageurs')
+    .select('id, prenom, nom, email, groupe_id, created_at')
+    .eq('active', true)
+    .eq('coach_id', auth.coachId)
+    .eq('club_id', auth.clubId)
+    .order('created_at', { ascending: true });
 
   if (error) return json(500, { error: error.message });
   return json(200, data || []);

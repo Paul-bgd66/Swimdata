@@ -1,14 +1,15 @@
-// /api/videos-upload.js
-// GET ?clubId=&coachId=&videoId=&ext=&contentType=
+// /api/videos-upload.js (JWT requis)
+// GET ?videoId=&ext=
 // Génère une signed upload URL Supabase Storage → { signedUrl, storagePath }
-// Le client uploade ensuite directement vers Supabase (PUT signedUrl, body: file)
+// Le chemin est construit côté serveur : {auth.clubId}/{auth.coachId}/{videoId}.{ext}
 
 import { createClient } from '@supabase/supabase-js';
+import { resolveAuth } from './_auth.js';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
 };
 
 function json(res, status, body) {
@@ -22,18 +23,17 @@ export default async function handler(req) {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   if (req.method !== 'GET') return json(null, 405, { error: 'Method not allowed' });
 
+  const auth = await resolveAuth(req);
+  if (auth.error) return json(null, auth.status, { error: auth.error });
+
   const url = new URL(req.url);
-  const clubId = url.searchParams.get('clubId');
-  const coachId = url.searchParams.get('coachId');
   const videoId = url.searchParams.get('videoId');
   const ext = (url.searchParams.get('ext') || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '');
 
-  if (!clubId || !coachId || !videoId) {
-    return json(null, 400, { error: 'clubId, coachId, videoId required' });
-  }
+  if (!videoId) return json(null, 400, { error: 'videoId required' });
 
-  const storagePath = `${clubId}/${coachId}/${videoId}.${ext}`
-    .replace(/[^a-zA-Z0-9/_.-]/g, '_');
+  // Chemin construit entièrement côté serveur — aucun nom de fichier utilisateur
+  const storagePath = `${auth.clubId}/${auth.coachId}/${videoId}.${ext}`;
 
   const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
   const { data, error } = await supabase.storage
