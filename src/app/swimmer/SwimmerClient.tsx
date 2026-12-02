@@ -104,6 +104,8 @@ export default function SwimmerClient() {
   const [theme,      setTheme]      = useState('light')
   const [colors,     setColors]     = useState({ c1: '#2176e8', c2: '#f5c400' })
   const [clubColors, setClubColors] = useState({ c1: '#2176e8', c2: '#f5c400' })
+  const [intColors,  setIntColors]  = useState<Record<string, string>>({})
+  const [intLabels,  setIntLabels]  = useState<Record<string, string>>({})
   const [toast, setToast] = useState('')
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -168,6 +170,18 @@ export default function SwimmerClient() {
         } catch { /* non-fatal */ }
       }
       setColors({ c1, c2 })
+
+      // Coach int settings (for intensity colors in Historique)
+      if (m.coachId) {
+        try {
+          const cr = await fetch('/api/coaches?userId=' + encodeURIComponent(m.coachId))
+          if (cr.ok) {
+            const cd = await cr.json() as { int_settings?: { labels?: Record<string,string>; colors?: Record<string,string> } | null }
+            if (cd.int_settings?.colors) setIntColors(cd.int_settings.colors)
+            if (cd.int_settings?.labels) setIntLabels(cd.int_settings.labels)
+          }
+        } catch { /* non-fatal */ }
+      }
 
       setStatus('ready')
       await loadAllData(nom, m)
@@ -401,7 +415,7 @@ export default function SwimmerClient() {
           {activeTab === 'training' && (
             <>
               <div className={styles.pageTitle}>Entraînements</div>
-              <Historique sessions={sessions} />
+              <Historique sessions={sessions} intColors={intColors} intLabels={intLabels} />
             </>
           )}
 

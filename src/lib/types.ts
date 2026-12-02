@@ -12,6 +12,7 @@ export interface Club {
   theme?: string
   email?: string
   session_themes?: string[]
+  logo_url?: string | null
 }
 
 export interface Coach {

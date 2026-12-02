@@ -8,6 +8,9 @@ import { CoachContext } from '@/lib/coach-context'
 import type { CoachContextValue, CoachInfo } from '@/lib/coach-context'
 import type { Club, Nageur, Groupe } from '@/lib/types'
 import { resolveClubColors } from '@/lib/constants'
+import { parseIntSettings, parseNageSettings } from '@/lib/intensites'
+import type { IntSettings, NageSettings } from '@/lib/intensites'
+import Modale from '@/components/ui/Modale'
 import { t } from '@/lib/i18n'
 import Coachs      from './tabs/Coachs'
 import Nageurs     from './tabs/Nageurs'
@@ -19,6 +22,7 @@ import Historique    from './tabs/Historique'
 import TableauDeBord from './tabs/TableauDeBord'
 import CoachVideo    from './tabs/Video'
 import CoachHRV      from './tabs/HRV'
+import Reglages      from './tabs/Reglages'
 import GroupeSelect from './GroupeSelect'
 import SubGroupeFilter from './components/SubGroupeFilter'
 import type { SeanceSession } from '@/lib/sessionUtils'
@@ -101,6 +105,9 @@ export default function CoachClient() {
   const [groupeActifState, setGroupeActifState] = useState<Groupe | null>(null)
   const [sousGroupeActif, setSousGroupeActif] = useState<Groupe | null>(null)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [intSettings,  setIntSettings]  = useState<IntSettings>(() => parseIntSettings(null, '', ''))
+  const [nageSettings, setNageSettings] = useState<NageSettings>(() => parseNageSettings(null, '', ''))
+  const [inviteModal,  setInviteModal]  = useState<{ name: string; fromId: string } | null>(null)
 
   useEffect(() => { init() }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -151,9 +158,38 @@ export default function CoachClient() {
       // Resolve club_id via /api/coaches (service key bypasses RLS)
       const coachRes = await fetch('/api/coaches?userId=' + encodeURIComponent(user.id))
       if (!coachRes.ok) throw new Error('Coach introuvable (statut ' + coachRes.status + ')')
-      const coachData = await coachRes.json() as { club_id: string; role?: string; dernier_groupe_id?: string | null }
+      const coachData = await coachRes.json() as {
+        club_id: string; role?: string; dernier_groupe_id?: string | null
+        int_settings?: Record<string, unknown> | null
+        nage_settings?: Record<string, unknown> | null
+        invited_by?: string | null
+        invited_by_name?: string | null
+      }
       const clubId = coachData.club_id
       if (!clubId) throw new Error('Aucun club associé à ce compte coach.')
+
+      // Parse int/nage settings
+      const parsedInt  = parseIntSettings(coachData.int_settings  ?? null, clubId, user.id)
+      const parsedNage = parseNageSettings(coachData.nage_settings ?? null, clubId, user.id)
+      setIntSettings(parsedInt)
+      setNageSettings(parsedNage)
+
+      if (coachData.int_settings == null) {
+        if (coachData.invited_by) {
+          // Let the user decide: copy from inviter or use migrated defaults
+          setInviteModal({ name: coachData.invited_by_name || 'Un coach', fromId: coachData.invited_by })
+        } else {
+          // Silent migration from localStorage → Supabase
+          fetch('/api/coaches', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token },
+            body: JSON.stringify({
+              int_settings:  { list: parsedInt.keys,  labels: parsedInt.labels,  colors: parsedInt.colors },
+              nage_settings: { enabled: parsedNage.enabled, list: parsedNage.list },
+            }),
+          }).catch(() => {})
+        }
+      }
 
       // Use coaches-table role (authoritative) over user_metadata.role
       if (coachData.role) setCoach(prev => prev ? { ...prev, role: coachData.role! } : prev)
@@ -245,6 +281,38 @@ export default function CoachClient() {
     setClub(prev => prev ? { ...prev, ...patch } : prev)
   }, [])
 
+  const updateIntSettings  = useCallback((s: IntSettings)  => setIntSettings(s),  [])
+  const updateNageSettings = useCallback((s: NageSettings) => setNageSettings(s), [])
+
+  async function handleInviteChoice(copy: boolean) {
+    const modal = inviteModal
+    if (!modal) return
+    setInviteModal(null)
+    const { data: { session: s } } = await sb.auth.getSession()
+    if (!s) return
+    if (copy) {
+      const r = await fetch('/api/coaches', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.access_token },
+        body: JSON.stringify({ copyFrom: modal.fromId }),
+      })
+      if (r.ok) {
+        const d = await r.json() as { int_settings?: unknown; nage_settings?: unknown }
+        if (d.int_settings)  setIntSettings(parseIntSettings(d.int_settings   as Record<string,unknown>, club?.id ?? '', coach?.id ?? ''))
+        if (d.nage_settings) setNageSettings(parseNageSettings(d.nage_settings as Record<string,unknown>, club?.id ?? '', coach?.id ?? ''))
+      }
+    } else {
+      fetch('/api/coaches', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.access_token },
+        body: JSON.stringify({
+          int_settings:  { list: intSettings.keys,  labels: intSettings.labels,  colors: intSettings.colors },
+          nage_settings: { enabled: nageSettings.enabled, list: nageSettings.list },
+        }),
+      }).catch(() => {})
+    }
+  }
+
   const showToast = useCallback((msg: string) => {
     setToast(msg)
     if (toastTimer.current) clearTimeout(toastTimer.current)
@@ -280,10 +348,12 @@ export default function CoachClient() {
     groupes, groupeActif: groupeActifState, sousGroupes, sousGroupeActif, nageursFiltres,
     setGroupeActif, setSousGroupeActif, showGroupeSelect, updateGroupes, updateNageurGroupeId,
     updateNageur, removeNageur, addNageur, updateClub,
+    intSettings, nageSettings, updateIntSettings, updateNageSettings,
   }), [club, coach, nageurs, colors, theme, lang, coachMode, showToast, // eslint-disable-line react-hooks/exhaustive-deps
       groupes, groupeActifState, sousGroupes, sousGroupeActif, nageursFiltres,
       setGroupeActif, showGroupeSelect, updateGroupes, updateNageurGroupeId,
-      updateNageur, removeNageur, addNageur, updateClub])
+      updateNageur, removeNageur, addNageur, updateClub,
+      intSettings, nageSettings, updateIntSettings, updateNageSettings])
 
   if (status === 'loading') {
     return <div className={styles.loadingScreen}>SWIMDATA…</div>
@@ -391,6 +461,8 @@ export default function CoachClient() {
                       setActiveTab('seance')
                     }}
                   />
+                ) : activeTab === 'settings' ? (
+                  <Reglages />
                 ) : (
                   <div className={styles.placeholder}>
                     {t('not.migrated', lang)}
@@ -409,6 +481,22 @@ export default function CoachClient() {
         <div className={`${styles.toast} ${toast ? styles.toastVisible : ''}`}>
           {toast}
         </div>
+
+        {/* ── Invite modal ── */}
+        <Modale open={inviteModal !== null} onClose={() => handleInviteChoice(false)} title="Réglages d'intensités">
+          <p style={{ fontSize: '0.88rem', color: 'var(--muted)', lineHeight: 1.5, marginBottom: 20 }}>
+            <strong style={{ color: 'var(--text)' }}>{inviteModal?.name}</strong> t&apos;a invité.
+            Veux-tu reprendre ses réglages d&apos;intensités et de nages ?
+          </p>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <button onClick={() => handleInviteChoice(false)} style={{ flex: 1, padding: 10, border: '1px solid var(--border)', borderRadius: 8, background: 'none', fontSize: '0.85rem', fontWeight: 600, color: 'var(--muted)', cursor: 'pointer', fontFamily: 'inherit' }}>
+              Non, réglages par défaut
+            </button>
+            <button onClick={() => handleInviteChoice(true)} style={{ flex: 1, padding: 10, background: 'var(--c1)', border: 'none', borderRadius: 8, color: '#fff', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+              Oui, copier ses réglages
+            </button>
+          </div>
+        </Modale>
       </div>
     </CoachContext.Provider>
   )

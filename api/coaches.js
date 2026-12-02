@@ -34,7 +34,7 @@ export default async function handler(req) {
     // Résolution club_id depuis l'UUID auth ou l'email du coach (service key → contourne RLS)
     if (userId || email) {
       const sb = supabase();
-      let q = sb.from('coaches').select('id, club_id, role, dernier_groupe_id, user_id');
+      let q = sb.from('coaches').select('id, club_id, role, dernier_groupe_id, user_id, int_settings, nage_settings, invited_by');
       q = userId ? q.eq('id', userId) : q.eq('email', email);
       const { data, error } = await q.maybeSingle();
       if (error) return json(500, { error: error.message });
@@ -43,7 +43,17 @@ export default async function handler(req) {
       if (userId && !data.user_id) {
         await sb.from('coaches').update({ user_id: userId }).eq('id', data.id);
       }
-      return json(200, { club_id: data.club_id, role: data.role, dernier_groupe_id: data.dernier_groupe_id });
+      // Resolve name of inviting coach
+      let invited_by_name = null;
+      if (data.invited_by) {
+        const { data: inv } = await sb.from('coaches').select('firstname, lastname, name').eq('id', data.invited_by).maybeSingle();
+        if (inv) invited_by_name = inv.firstname ? (inv.firstname + ' ' + (inv.lastname || '')).trim() : (inv.name || null);
+      }
+      return json(200, {
+        club_id: data.club_id, role: data.role, dernier_groupe_id: data.dernier_groupe_id,
+        int_settings: data.int_settings, nage_settings: data.nage_settings,
+        invited_by: data.invited_by, invited_by_name,
+      });
     }
 
     if (!clubId) return json(400, { error: 'clubId, userId or email required' });
@@ -78,24 +88,37 @@ export default async function handler(req) {
     return json(200, safe);
   }
 
-  // ── PATCH { dernierGroupeId } — coachId déduit du JWT ───────────────────
+  // ── PATCH — coachId déduit du JWT ────────────────────────────────────────
   if (req.method === 'PATCH') {
     const authHeader = (req.headers.get('Authorization') || '').trim();
     if (!authHeader.startsWith('Bearer ')) return json(401, { error: 'Auth required' });
-    const { data: { user }, error: authErr } = await supabase().auth.getUser(authHeader.slice(7));
+    const sb = supabase();
+    const { data: { user }, error: authErr } = await sb.auth.getUser(authHeader.slice(7));
     if (authErr || !user) return json(401, { error: 'Token invalide' });
 
     let body;
     try { body = await req.json(); } catch { return json(400, { error: 'Invalid JSON' }); }
-    const { dernierGroupeId } = body;
+    const { dernierGroupeId, int_settings, nage_settings, copyFrom } = body;
 
-    const { error } = await supabase()
-      .from('coaches')
-      .update({ dernier_groupe_id: dernierGroupeId || null })
-      .eq('id', user.id);
+    const updates = {};
+    if ('dernierGroupeId' in body) updates.dernier_groupe_id = dernierGroupeId || null;
+    if ('int_settings'   in body) updates.int_settings  = int_settings;
+    if ('nage_settings'  in body) updates.nage_settings = nage_settings;
+
+    if (copyFrom) {
+      const { data: src } = await sb.from('coaches').select('int_settings, nage_settings').eq('id', copyFrom).maybeSingle();
+      if (src?.int_settings)  updates.int_settings  = src.int_settings;
+      if (src?.nage_settings) updates.nage_settings = src.nage_settings;
+    }
+
+    if (Object.keys(updates).length === 0) return json(400, { error: 'Nothing to update' });
+
+    const { data: updated, error } = await sb.from('coaches')
+      .update(updates).eq('id', user.id)
+      .select('int_settings, nage_settings').maybeSingle();
 
     if (error) return json(500, { error: error.message });
-    return json(200, { ok: true });
+    return json(200, { ok: true, int_settings: updated?.int_settings ?? null, nage_settings: updated?.nage_settings ?? null });
   }
 
   return json(405, { error: 'Method not allowed' });

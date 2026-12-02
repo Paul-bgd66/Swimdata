@@ -57,7 +57,7 @@ function SessionSummary({ s, onOpen }: { s: SessionEntry; onOpen: () => void }) 
 
 // ── SessionDetail — niveau 2 (lecture seule, identique à viewSeanceReadonly) ──
 
-function SessionDetail({ s }: { s: SessionEntry }) {
+function SessionDetail({ s, intColors, intLabels }: { s: SessionEntry; intColors?: Record<string,string>; intLabels?: Record<string,string> }) {
   const rows = (s.rows ?? []) as SRow[]
 
   const totDist = rows.reduce((a, r) => a + (parseInt(String(r.dist ?? 0)) || 0), 0)
@@ -88,8 +88,8 @@ function SessionDetail({ s }: { s: SessionEntry }) {
           <div className={styles.stbInts}>
             {activeInts.map(k => (
               <div key={k} className={styles.stbI}>
-                <span className={styles.stbILbl}>{ILABELS[k]}</span>
-                <span className={styles.stbIVal} style={{ color: ICOLORS[k] }}>{fkms(intTots[k])}</span>
+                <span className={styles.stbILbl}>{intLabels?.[k] ?? ILABELS[k]}</span>
+                <span className={styles.stbIVal} style={{ color: intColors?.[k] ?? ICOLORS[k] }}>{fkms(intTots[k])}</span>
               </div>
             ))}
           </div>
@@ -106,7 +106,7 @@ function SessionDetail({ s }: { s: SessionEntry }) {
                 <th className={styles.thDesc}>Description</th>
                 <th style={{ width: 68 }}>Dist.</th>
                 {activeInts.map(k => (
-                  <th key={k} className={styles.thInt} style={{ width: 62 }}>{ILABELS[k]}</th>
+                  <th key={k} className={styles.thInt} style={{ width: 62 }}>{intLabels?.[k] ?? ILABELS[k]}</th>
                 ))}
                 <th className={styles.thTot} style={{ width: 74 }}>Total</th>
               </tr>
@@ -123,7 +123,7 @@ function SessionDetail({ s }: { s: SessionEntry }) {
                       const v = parseInt(String(r[k] ?? 0)) || 0
                       return (
                         <td key={k} className={styles.tdNum}
-                          style={{ color: v ? ICOLORS[k] : 'inherit', fontWeight: v ? 600 : 400 }}>
+                          style={{ color: v ? (intColors?.[k] ?? ICOLORS[k]) : 'inherit', fontWeight: v ? 600 : 400 }}>
                           {v ? fkms(v) : ''}
                         </td>
                       )
@@ -146,12 +146,14 @@ function SessionDetail({ s }: { s: SessionEntry }) {
 // ── Component ────────────────────────────────────────────────────────────
 
 interface Props {
-  sessions: SessionEntry[]
+  sessions:   SessionEntry[]
+  intColors?: Record<string, string>
+  intLabels?: Record<string, string>
 }
 
 const DOWS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
 
-export default function Historique({ sessions }: Props) {
+export default function Historique({ sessions, intColors, intLabels }: Props) {
   const today = todayStr()
 
   const past = sessions.filter(s => {
@@ -274,7 +276,7 @@ export default function Historique({ sessions }: Props) {
               </button>
               <button className={styles.modalX} onClick={closeAll}>×</button>
             </div>
-            <SessionDetail s={detailSession} />
+            <SessionDetail s={detailSession} intColors={intColors} intLabels={intLabels} />
           </div>
         </div>
       )}

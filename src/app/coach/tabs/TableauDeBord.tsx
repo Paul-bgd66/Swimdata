@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useCoach } from '@/lib/coach-context'
-import { INT_COLORS, INT_BG, loadIntSettings } from '@/lib/intensites'
+import { hexBg } from '@/lib/intensites'
 import type { IntKey, IntSettings } from '@/lib/intensites'
 import {
   normalizeSessionFull, sessionVolume, effectiveInt,
@@ -49,7 +49,7 @@ function dominantInt(s: SeanceSession, is: IntSettings, sgId: string | null): In
 }
 
 export default function TableauDeBord({ onOpenSeance }: Props) {
-  const { club, coach, groupeActif, sousGroupes, sousGroupeActif, colors } = useCoach()
+  const { club, coach, groupeActif, sousGroupes, sousGroupeActif, colors, intSettings } = useCoach()
 
   const [sessions,  setSessions]  = useState<SeanceSession[]>([])
   const [loading,   setLoading]   = useState(true)
@@ -58,14 +58,6 @@ export default function TableauDeBord({ onOpenSeance }: Props) {
 
   useEffect(() => { _period    = period    }, [period])
   useEffect(() => { _donutSgId = donutSgId }, [donutSgId])
-
-  const intSettings = useMemo<IntSettings>(() => {
-    if (!club || !coach) return {
-      labels: { AEC1: 'AEC1', AEC2: 'AEC2', AEC3: 'AEC3', ANC: 'ANC', ANP: 'ANP', AEP: 'AEP' },
-      keys:   ['AEC1', 'AEC2', 'AEC3', 'ANC', 'ANP', 'AEP'] as IntKey[],
-    }
-    return loadIntSettings(club.id, coach.id)
-  }, [club?.id, coach?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const sgNoms = sousGroupes.map(sg => sg.nom)
 
@@ -159,7 +151,7 @@ export default function TableauDeBord({ onOpenSeance }: Props) {
   const donutSlices = useMemo(
     () => intSettings.keys
       .filter(k => (intTotals[k] ?? 0) > 0)
-      .map(k => ({ label: intSettings.labels[k], value: intTotals[k] ?? 0, color: INT_COLORS[k] })),
+      .map(k => ({ label: intSettings.labels[k], value: intTotals[k] ?? 0, color: intSettings.colors[k] })),
     [intTotals, intSettings]
   )
 
@@ -212,8 +204,8 @@ export default function TableauDeBord({ onOpenSeance }: Props) {
         const km = e?.total ?? s.volume ?? sessionVolume(s.rows)
         const dom = dominantInt(s, intSettings, sgId)
         data.push(km)
-        bgColors.push(INT_COLORS[dom] + '33')
-        bordColors.push(INT_COLORS[dom])
+        bgColors.push(intSettings.colors[dom] + '33')
+        bordColors.push(intSettings.colors[dom])
       }
     }
 
@@ -482,8 +474,8 @@ export default function TableauDeBord({ onOpenSeance }: Props) {
               const v = intTotals[k] ?? 0
               return (
                 <div key={k} className={styles.intCard}>
-                  <div className={styles.intDot} style={{ background: INT_COLORS[k] }} />
-                  <div className={styles.intName} style={{ color: INT_COLORS[k] }}>
+                  <div className={styles.intDot} style={{ background: intSettings.colors[k] }} />
+                  <div className={styles.intName} style={{ color: intSettings.colors[k] }}>
                     {intSettings.labels[k]}
                   </div>
                   <div className={styles.intKm}>{v > 0 ? fmtDist(v) : '—'}</div>
@@ -530,7 +522,7 @@ export default function TableauDeBord({ onOpenSeance }: Props) {
                       <div className={styles.intBadges}>
                         {intBadges(s).map(({ k, v }) => (
                           <span key={k} className={styles.intBadge}
-                            style={{ color: INT_COLORS[k], background: INT_BG[k] }}>
+                            style={{ color: intSettings.colors[k], background: hexBg(intSettings.colors[k]) }}>
                             {intSettings.labels[k]} {fmtDist(v)}
                           </span>
                         ))}
@@ -560,7 +552,7 @@ export default function TableauDeBord({ onOpenSeance }: Props) {
                     <div className={styles.intBadges}>
                       {badges.map(({ k, v }) => (
                         <span key={k} className={styles.intBadge}
-                          style={{ color: INT_COLORS[k], background: INT_BG[k] }}>
+                          style={{ color: intSettings.colors[k], background: hexBg(intSettings.colors[k]) }}>
                           {intSettings.labels[k]} {fmtDist(v)}
                         </span>
                       ))}

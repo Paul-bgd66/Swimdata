@@ -53,11 +53,11 @@ ok('"AEC2\\n4x100\\nANP 4x25\\n200" → 700 AEC2:600 ANP:100',
    pb('AEC2\n4x100\nANP 4x25\n200'), { dist: 700, ints: { AEC2: 600, ANP: 100 } })
 
 // ── Volume by sous-groupe ─────────────────────────────────────────────────────
-import { INT_LABELS, INT_KEYS as IK, loadIntSettings } from '../src/lib/intensites'
+import { INT_LABELS, INT_KEYS as IK, INT_COLORS, loadIntSettings } from '../src/lib/intensites'
 import type { IntSettings } from '../src/lib/intensites'
 
 // Mock intSettings
-const is: IntSettings = { labels: { ...INT_LABELS }, keys: [...IK] }
+const is: IntSettings = { labels: { ...INT_LABELS }, keys: [...IK], colors: { ...INT_COLORS } }
 
 // Helper: build a minimal SeanceRow
 function row(desc: string, tags: string[] = []): { id: string; desc: string; dist: number; manualDist: null; manualInt: null; AEC1: number; AEC2: number; AEC3: number; ANC: number; ANP: number; AEP: number; tags: string[] } {

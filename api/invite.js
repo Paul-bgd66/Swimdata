@@ -27,7 +27,7 @@ export default async function handler(req) {
   let body;
   try { body = await req.json(); } catch { return json(400, { error: 'Invalid JSON' }); }
 
-  const { email, role, coachId, clubId, firstName, lastName, groupeId } = body || {};
+  const { email, role, coachId, clubId, firstName, lastName, groupeId, invitedBy } = body || {};
   if (!email) return json(400, { error: 'Email requis' });
 
   const _role = role === 'coach' ? 'coach' : 'swimmer';
@@ -52,9 +52,11 @@ export default async function handler(req) {
 
   const userId = data?.user?.id;
 
-  // Backfill user_id in coaches table so PATCH /api/clubs auth works immediately
+  // Backfill user_id + invited_by in coaches table
   if (_role === 'coach' && userId && coachId) {
-    await sb.from('coaches').update({ user_id: userId }).eq('id', coachId);
+    const patch = { user_id: userId };
+    if (invitedBy) patch.invited_by = invitedBy;
+    await sb.from('coaches').update(patch).eq('id', coachId);
   }
 
   // Insert dans la table swimmers (uniquement pour le rôle swimmer)

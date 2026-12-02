@@ -339,20 +339,55 @@ export function autoInts(desc: string, dist: number): Partial<Record<IntKey, num
 export interface IntSettings {
   labels: Record<IntKey, string>
   keys:   IntKey[]
+  colors: Record<IntKey, string>
+}
+
+export interface NageEntry {
+  id:      string
+  name:    string
+  aliases: string[]
+  color:   string
+}
+
+export interface NageSettings {
+  enabled: boolean
+  list:    NageEntry[]
+}
+
+export const NAGE_COLORS = [
+  '#0ea5e9', '#f43f5e', '#a855f7', '#10b981', '#f59e0b', '#6366f1', '#ec4899', '#14b8a6',
+] as const
+
+export const NAGE_DEFAULTS: NageEntry[] = [
+  { id: 'crawl',    name: 'Crawl',    aliases: ['NL', 'crawl', 'libre', 'freestyle'],   color: '#0ea5e9' },
+  { id: 'dos',      name: 'Dos',      aliases: ['dos', 'back', 'backstroke'],            color: '#f43f5e' },
+  { id: 'brasse',   name: 'Brasse',   aliases: ['brasse', 'breast', 'breaststroke'],    color: '#a855f7' },
+  { id: 'papillon', name: 'Papillon', aliases: ['pap', 'papillon', 'fly', 'butterfly'], color: '#10b981' },
+  { id: '4nages',   name: '4 Nages',  aliases: ['4n', '4nages', '4 nages', 'medley'],  color: '#f59e0b' },
+  { id: 'jambes',   name: 'Jambes',   aliases: ['jambes', 'jb', 'legs', 'battements'],  color: '#6366f1' },
+  { id: 'bras',     name: 'Bras',     aliases: ['bras', 'pull', 'pull buoy', 'PB'],     color: '#ec4899' },
+]
+
+export function hexBg(hex: string | undefined): string {
+  if (!hex || hex.length < 7) return 'rgba(0,0,0,.12)'
+  const r = parseInt(hex.slice(1, 3), 16)
+  const g = parseInt(hex.slice(3, 5), 16)
+  const b = parseInt(hex.slice(5, 7), 16)
+  return `rgba(${r},${g},${b},.12)`
 }
 
 /**
- * Reads custom int labels + active key order from localStorage (old-version
+ * Reads custom int labels + active key order + colors from localStorage (index.html
  * keys: c66_intnames_{userKey} and c66_intsettings_{userKey}).
  * Falls back to defaults when nothing is stored.
  */
 export function loadIntSettings(clubId: string, coachId: string): IntSettings {
   if (typeof localStorage === 'undefined') {
-    return { labels: { ...INT_LABELS }, keys: [...INT_KEYS] }
+    return { labels: { ...INT_LABELS }, keys: [...INT_KEYS], colors: { ...INT_COLORS } }
   }
   const userKey = `c66_coach_${clubId}_${coachId}`
 
-  let labels: Record<IntKey, string> = { ...INT_LABELS }
+  const labels: Record<IntKey, string> = { ...INT_LABELS }
   try {
     const raw = localStorage.getItem(`c66_intnames_${userKey}`)
     if (raw) {
@@ -362,16 +397,72 @@ export function loadIntSettings(clubId: string, coachId: string): IntSettings {
   } catch { /* ignore */ }
 
   let keys: IntKey[] = [...INT_KEYS]
+  const colors: Record<IntKey, string> = { ...INT_COLORS }
   try {
     const raw = localStorage.getItem(`c66_intsettings_${userKey}`)
     if (raw) {
-      const saved = JSON.parse(raw) as { list?: string[] }
+      const saved = JSON.parse(raw) as { list?: string[]; colors?: Record<string, string> }
       const valid = (saved.list ?? []).filter(
         (k): k is IntKey => (INT_KEYS as readonly string[]).includes(k)
       )
       if (valid.length > 0) keys = valid
+      if (saved.colors) {
+        INT_KEYS.forEach(k => {
+          const v = saved.colors![k]
+          if (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)) colors[k] = v
+        })
+      }
     }
   } catch { /* ignore */ }
 
-  return { labels, keys }
+  return { labels, keys, colors }
+}
+
+/** Parses int settings from Supabase jsonb; falls back to localStorage migration, then defaults. */
+export function parseIntSettings(
+  raw: { list?: unknown; labels?: unknown; colors?: unknown } | null | undefined,
+  clubId: string,
+  coachId: string
+): IntSettings {
+  const r = raw as { list?: unknown[]; labels?: Record<string, unknown>; colors?: Record<string, unknown> } | null
+  if (r && Array.isArray(r.list) && r.list.length > 0) {
+    const keys = r.list
+      .filter((k): k is IntKey => typeof k === 'string' && (INT_KEYS as readonly string[]).includes(k))
+    const labels: Record<IntKey, string> = { ...INT_LABELS }
+    if (r.labels) INT_KEYS.forEach(k => { const v = r.labels![k]; if (typeof v === 'string' && v) labels[k] = v })
+    const colors: Record<IntKey, string> = { ...INT_COLORS }
+    if (r.colors) INT_KEYS.forEach(k => { const v = r.colors![k]; if (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)) colors[k] = v })
+    return { labels, keys: keys.length > 0 ? keys : [...INT_KEYS], colors }
+  }
+  return loadIntSettings(clubId, coachId)
+}
+
+/** Parses nage settings from Supabase jsonb; falls back to localStorage migration, then defaults. */
+export function parseNageSettings(
+  raw: { enabled?: unknown; list?: unknown } | null | undefined,
+  clubId: string,
+  coachId: string
+): NageSettings {
+  const r = raw as { enabled?: unknown; list?: NageEntry[] } | null
+  if (r && Array.isArray(r.list) && r.list.length > 0) {
+    return {
+      enabled: !!r.enabled,
+      list: r.list.map(n => ({
+        id:      String(n.id   || '').slice(0, 50),
+        name:    String(n.name || '').slice(0, 30),
+        aliases: Array.isArray(n.aliases) ? n.aliases.map(String) : [],
+        color:   typeof n.color === 'string' && /^#/.test(n.color) ? n.color : NAGE_COLORS[0],
+      })),
+    }
+  }
+  if (typeof localStorage !== 'undefined') {
+    const userKey = `c66_coach_${clubId}_${coachId}`
+    try {
+      const saved = JSON.parse(localStorage.getItem(`c66_nages_${userKey}`) ?? 'null') as { enabled?: boolean; list?: NageEntry[] } | null
+      if (saved && Array.isArray(saved.list) && saved.list.length > 0) {
+        return { enabled: !!saved.enabled, list: saved.list }
+      }
+    } catch { /* ignore */ }
+  }
+  return { enabled: false, list: NAGE_DEFAULTS.map(n => ({ ...n })) }
 }

@@ -1,0 +1,268 @@
+.root { display: flex; flex-direction: column; gap: 18px; }
+
+/* ── Section card ── */
+.section {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.sectionTitle {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* ── Rows list ── */
+.list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+
+.arrows { display: flex; flex-direction: column; gap: 1px; flex-shrink: 0; }
+
+.arrowBtn {
+  background: none;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.58rem;
+  padding: 1px 4px;
+  line-height: 1;
+  border-radius: 3px;
+  -webkit-tap-highlight-color: transparent;
+}
+.arrowBtn:disabled { color: var(--border); cursor: default; }
+.arrowBtn:not(:disabled):hover { color: var(--text); }
+
+.colorPicker {
+  width: 28px;
+  height: 28px;
+  border: 1.5px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 1px;
+  background: none;
+}
+
+.colorDot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  cursor: pointer;
+  border: 1.5px solid rgba(0,0,0,.12);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.keyTag {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--muted);
+  min-width: 36px;
+  flex-shrink: 0;
+}
+
+.nameInput {
+  flex: 1;
+  min-width: 0;
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-family: 'DM Sans', var(--font-dm), sans-serif;
+  font-size: 0.82rem;
+  color: var(--text);
+  outline: none;
+}
+.nameInput:focus { border-color: var(--c1); }
+
+.aliasInput {
+  width: 128px;
+  flex-shrink: 0;
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-family: 'DM Sans', var(--font-dm), sans-serif;
+  font-size: 0.72rem;
+  color: var(--muted);
+  outline: none;
+}
+@media (max-width: 480px) { .aliasInput { display: none; } }
+.aliasInput:focus { border-color: var(--c1); }
+
+.delBtn {
+  background: none;
+  border: none;
+  color: var(--border);
+  cursor: pointer;
+  font-size: 0.75rem;
+  padding: 3px 5px;
+  border-radius: 4px;
+  flex-shrink: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+.delBtn:hover { color: #ef4444; }
+
+/* ── Add row (nages) ── */
+.addRow { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+
+.addBtn {
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--c1) 10%, transparent);
+  color: var(--c1);
+  border: 1px solid var(--c1);
+  border-radius: 7px;
+  padding: 6px 12px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  font-family: 'DM Sans', var(--font-dm), sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+.addBtn:hover { background: color-mix(in srgb, var(--c1) 18%, transparent); }
+
+/* ── Buttons ── */
+.saveBtn {
+  display: block;
+  width: 100%;
+  background: var(--c1);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 10px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: 'DM Sans', var(--font-dm), sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+.saveBtn:disabled { opacity: 0.6; cursor: default; }
+
+.ghostBtn {
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 4px 10px;
+  font-size: 0.75rem;
+  color: var(--muted);
+  cursor: pointer;
+  font-family: 'DM Sans', var(--font-dm), sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+.ghostBtn:hover { border-color: var(--muted); color: var(--text); }
+
+/* ── Toggle (nage) ── */
+.toggleBtn {
+  background: var(--border);
+  color: var(--muted);
+  border: none;
+  border-radius: 20px;
+  padding: 4px 14px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: 'DM Sans', var(--font-dm), sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+.toggleOn { background: rgba(34,197,94,.18); color: #16a34a; }
+
+/* ── Apparence ── */
+.themeGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.themeSwatch {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: transform 0.1s;
+  flex-shrink: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+.themeSwatch:hover { transform: scale(1.1); }
+.themeActive { border-color: var(--text) !important; transform: scale(1.1); }
+
+.colorRow { display: flex; gap: 20px; margin-bottom: 16px; }
+
+.colorLabel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.fieldLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 14px;
+}
+
+.textInput {
+  width: 100%;
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-family: 'DM Sans', var(--font-dm), sans-serif;
+  font-size: 0.88rem;
+  color: var(--text);
+  outline: none;
+  box-sizing: border-box;
+}
+.textInput:focus { border-color: var(--c1); }
+
+.logoZone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 80px;
+  background: color-mix(in srgb, var(--c1) 6%, transparent);
+  border: 1.5px dashed color-mix(in srgb, var(--c1) 50%, transparent);
+  border-radius: 10px;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.logoImg { max-height: 70px; max-width: 100%; object-fit: contain; }
+
+.logoHint { font-size: 0.82rem; color: var(--c1); font-weight: 600; }
+
+.hiddenFile { display: none; }

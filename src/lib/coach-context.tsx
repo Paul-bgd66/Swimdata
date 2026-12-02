@@ -2,6 +2,7 @@
 
 import { createContext, useContext } from 'react'
 import type { Club, Nageur, Groupe } from './types'
+import type { IntSettings, NageSettings } from './intensites'
 
 export interface CoachInfo {
   id: string
@@ -36,6 +37,10 @@ export interface CoachContextValue {
   removeNageur:          (id: string) => void
   addNageur:             (n: Nageur) => void
   updateClub:            (patch: Partial<Club>) => void
+  intSettings:           IntSettings
+  nageSettings:          NageSettings
+  updateIntSettings:     (s: IntSettings) => void
+  updateNageSettings:    (s: NageSettings) => void
 }
 
 export const CoachContext = createContext<CoachContextValue | null>(null)

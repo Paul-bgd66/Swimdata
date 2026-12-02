@@ -3,8 +3,8 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useCoach } from '@/lib/coach-context'
 import {
-  INT_KEYS, INT_LABELS, INT_COLORS, INT_BG,
-  parseBlock, loadIntSettings,
+  INT_KEYS,
+  parseBlock, hexBg,
 } from '@/lib/intensites'
 import type { IntKey, IntSettings } from '@/lib/intensites'
 import { todayLocal, formatFr } from '@/lib/dates'
@@ -36,6 +36,7 @@ interface RowEditorProps {
   num:            number
   intKeys:        IntKey[]
   intLabels:      Record<IntKey, string>
+  intColors:      Record<IntKey, string>
   sousGroupes:    { id: string; nom: string }[]
   readonly:       boolean
   shouldFocus:    boolean
@@ -49,7 +50,7 @@ interface RowEditorProps {
 }
 
 function RowEditor({
-  row, num, intKeys, intLabels, sousGroupes, readonly,
+  row, num, intKeys, intLabels, intColors, sousGroupes, readonly,
   shouldFocus, onFocusConsumed,
   onDesc, onNewBlockAfter, onManual, onReset, onDelete, onTagToggle,
 }: RowEditorProps) {
@@ -152,7 +153,7 @@ function RowEditor({
           return (
             <td key={k} className={styles.rowInt}>
               {v > 0 && (
-                <span className={styles.intVal} style={{ color: INT_COLORS[k], background: INT_BG[k] }}>
+                <span className={styles.intVal} style={{ color: intColors[k], background: hexBg(intColors[k]) }}>
                   {v}
                 </span>
               )}
@@ -184,7 +185,7 @@ function RowEditor({
               </div>
               {INT_KEYS.map(k => (
                 <div key={k} className={styles.expandField}>
-                  <label style={{ color: INT_COLORS[k] }}>{intLabels[k]}</label>
+                  <label style={{ color: intColors[k] }}>{intLabels[k]}</label>
                   <input type="number" min={0} value={localInts[k]}
                     onChange={e => setLocalInts(prev => ({ ...prev, [k]: e.target.value }))}
                     placeholder={String((row as unknown as Record<IntKey, number>)[k] || 0)} />
@@ -215,7 +216,7 @@ interface SeanceProps {
 }
 
 export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef, initOpenSession, initOpenReadonly, onOpenSessionConsumed, onReturnToSource }: SeanceProps) {
-  const { club, coach, groupeActif, sousGroupes, colors, showToast, updateClub } = useCoach()
+  const { club, coach, groupeActif, sousGroupes, colors, showToast, updateClub, intSettings } = useCoach()
 
   const [sessions,     setSessions]     = useState<SeanceSession[]>([])
   const [loading,      setLoading]      = useState(true)
@@ -231,12 +232,6 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef, init
   const [emailTo,             setEmailTo]             = useState('')
   const [focusRowId,          setFocusRowId]          = useState<string | null>(null)
   const [wasOpenedExternally, setWasOpenedExternally] = useState(false)
-
-  // Int settings from localStorage (old-version coach customisations)
-  const intSettings = useMemo<IntSettings>(() => {
-    if (!club || !coach) return { labels: { ...INT_LABELS }, keys: [...INT_KEYS] }
-    return loadIntSettings(club.id, coach.id)
-  }, [club?.id, coach?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const clubThemes: string[] = club?.session_themes ?? []
   const sgNoms = sousGroupes.map(sg => sg.nom)
@@ -707,7 +702,7 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef, init
               <th className={styles.thDesc}>Blocs</th>
               <th className={styles.thDist}>Dist.</th>
               {intSettings.keys.map(k => (
-                <th key={k} className={styles.thInt} style={{ color: INT_COLORS[k] }}>{intSettings.labels[k]}</th>
+                <th key={k} className={styles.thInt} style={{ color: intSettings.colors[k] }}>{intSettings.labels[k]}</th>
               ))}
               <th className={styles.thAct} />
             </tr>
@@ -720,6 +715,7 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef, init
                 num={i + 1}
                 intKeys={intSettings.keys}
                 intLabels={intSettings.labels}
+                intColors={intSettings.colors}
                 sousGroupes={sousGroupes}
                 readonly={readonly}
                 shouldFocus={focusRowId === row.id}
@@ -751,7 +747,7 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef, init
             {intSettings.keys.map(k => {
               const v = (entry as Record<string, number>)[k]
               return v ? (
-                <span key={k} className={styles.intBadge} style={{ color: INT_COLORS[k], background: INT_BG[k] }}>
+                <span key={k} className={styles.intBadge} style={{ color: intSettings.colors[k], background: hexBg(intSettings.colors[k]) }}>
                   {intSettings.labels[k]}: {fmtDist(v)}
                 </span>
               ) : null

@@ -2,8 +2,8 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useCoach } from '@/lib/coach-context'
-import { INT_COLORS, INT_BG, loadIntSettings } from '@/lib/intensites'
-import type { IntKey, IntSettings } from '@/lib/intensites'
+import { hexBg } from '@/lib/intensites'
+import type { IntKey } from '@/lib/intensites'
 import {
   normalizeSessionFull, sessionVolume, effectiveInt,
   getRange, inRange, sumIntAll, uid,
@@ -34,7 +34,7 @@ let _customTo = ''
 let _themeFilter = ''
 
 export default function Historique({ onOpenSeance }: HistoriqueProps) {
-  const { club, coach, groupeActif, sousGroupes, sousGroupeActif, colors, showToast } = useCoach()
+  const { club, coach, groupeActif, sousGroupes, sousGroupeActif, colors, showToast, intSettings } = useCoach()
 
   const [sessions,    setSessions]    = useState<SeanceSession[]>([])
   const [loading,     setLoading]     = useState(true)
@@ -45,11 +45,6 @@ export default function Historique({ onOpenSeance }: HistoriqueProps) {
   const [confirm,     setConfirm]     = useState<{ msg: string; onOk: () => void } | null>(null)
   const [emailMod,    setEmailMod]    = useState<SeanceSession | null>(null)
   const [emailTo,     setEmailTo]     = useState('')
-
-  const intSettings = useMemo<IntSettings>(() => {
-    if (!club || !coach) return { labels: { AEC1:'AEC1', AEC2:'AEC2', AEC3:'AEC3', ANC:'ANC', ANP:'ANP', AEP:'AEP' }, keys: ['AEC1','AEC2','AEC3','ANC','ANP','AEP'] as IntKey[] }
-    return loadIntSettings(club.id, coach.id)
-  }, [club?.id, coach?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const sgNoms = sousGroupes.map(sg => sg.nom)
 
@@ -283,7 +278,7 @@ export default function Historique({ onOpenSeance }: HistoriqueProps) {
                         <div className={styles.intBadges}>
                           {badges.map(({ k, v }) => (
                             <span key={k} className={styles.intBadge}
-                              style={{ color: INT_COLORS[k], background: INT_BG[k] }}>
+                              style={{ color: intSettings.colors[k], background: hexBg(intSettings.colors[k]) }}>
                               {intSettings.labels[k]} {fmtDist(v)}
                             </span>
                           ))}
@@ -314,7 +309,7 @@ export default function Historique({ onOpenSeance }: HistoriqueProps) {
                         .filter(x => x.v > 0)
                         .map(({ k, v }) => (
                           <span key={k} className={styles.intBadge}
-                            style={{ color: INT_COLORS[k], background: INT_BG[k] }}>
+                            style={{ color: intSettings.colors[k], background: hexBg(intSettings.colors[k]) }}>
                             {intSettings.labels[k]} {fmtDist(v)}
                           </span>
                         ))
@@ -344,7 +339,7 @@ export default function Historique({ onOpenSeance }: HistoriqueProps) {
                     <div className={styles.intBadges}>
                       {badges.map(({ k, v }) => (
                         <span key={k} className={styles.intBadge}
-                          style={{ color: INT_COLORS[k], background: INT_BG[k] }}>
+                          style={{ color: intSettings.colors[k], background: hexBg(intSettings.colors[k]) }}>
                           {intSettings.labels[k]} {fmtDist(v)}
                         </span>
                       ))}

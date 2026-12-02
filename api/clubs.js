@@ -33,7 +33,7 @@ export default async function handler(req) {
 
     const { data, error } = await supabase()
       .from('clubs')
-      .select('id, name, short_name, color1, color2, theme, email, session_themes')
+      .select('id, name, short_name, color1, color2, theme, email, session_themes, logo_url')
       .eq('id', id)
       .single();
 
@@ -49,7 +49,7 @@ export default async function handler(req) {
 
     const { data, error } = await supabase()
       .from('clubs')
-      .select('id, name, short_name, color1, color2, theme, email, password_hash')
+      .select('id, name, short_name, color1, color2, theme, email, logo_url, password_hash')
       .ilike('name', name.trim())
       .single();
 
@@ -71,12 +71,22 @@ export default async function handler(req) {
 
     let body;
     try { body = await req.json(); } catch { return json(400, { error: 'Invalid JSON' }); }
-    const { id, session_themes } = body || {};
+    const { id, session_themes, color1, color2, theme, short_name, logo_url } = body || {};
     if (!id) return json(400, { error: 'id required' });
-    if (!Array.isArray(session_themes)) return json(400, { error: 'session_themes must be an array' });
+
+    const updates = {};
+    if (session_themes !== undefined) {
+      if (!Array.isArray(session_themes)) return json(400, { error: 'session_themes must be an array' });
+      updates.session_themes = session_themes;
+    }
+    if (color1     !== undefined) updates.color1      = color1 || null;
+    if (color2     !== undefined) updates.color2      = color2 || null;
+    if (theme      !== undefined) updates.theme       = theme  || null;
+    if (short_name !== undefined) updates.short_name  = short_name || null;
+    if (logo_url   !== undefined) updates.logo_url    = logo_url   || null;
+    if (Object.keys(updates).length === 0) return json(400, { error: 'Nothing to update' });
 
     // Verify the authenticated user is a coach of the requested club
-    // Match on user_id (new) or id (legacy coaches where user_id not yet backfilled)
     const { data: coachRow, error: coachErr } = await supabase()
       .from('coaches')
       .select('club_id')
@@ -87,9 +97,9 @@ export default async function handler(req) {
 
     const { data, error } = await supabase()
       .from('clubs')
-      .update({ session_themes })
+      .update(updates)
       .eq('id', id)
-      .select('id, name, short_name, color1, color2, theme, email, session_themes')
+      .select('id, name, short_name, color1, color2, theme, email, session_themes, logo_url')
       .single();
 
     if (error) return json(500, { error: error.message });
