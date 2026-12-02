@@ -34,7 +34,7 @@ export default async function handler(req) {
     // Résolution club_id depuis l'UUID auth ou l'email du coach (service key → contourne RLS)
     if (userId || email) {
       const sb = supabase();
-      let q = sb.from('coaches').select('id, club_id, role, dernier_groupe_id, user_id, int_settings, nage_settings, invited_by, firstname, lastname, name');
+      let q = sb.from('coaches').select('id, club_id, role, dernier_groupe_id, user_id, int_settings, nage_settings, invited_by, firstname, lastname, name, appearance');
       q = userId ? q.or(`id.eq.${userId},user_id.eq.${userId}`) : q.eq('email', email);
       const { data, error } = await q.maybeSingle();
       if (error) return json(500, { error: error.message });
@@ -56,6 +56,7 @@ export default async function handler(req) {
         firstname: data.firstname ?? null,
         lastname: data.lastname ?? null,
         name: data.name ?? null,
+        appearance: data.appearance ?? null,
       });
     }
 
@@ -101,7 +102,7 @@ export default async function handler(req) {
 
     let body;
     try { body = await req.json(); } catch { return json(400, { error: 'Invalid JSON' }); }
-    const { dernierGroupeId, int_settings, nage_settings, copyFrom, firstname, lastname, name } = body;
+    const { dernierGroupeId, int_settings, nage_settings, copyFrom, firstname, lastname, name, appearance } = body;
 
     const updates = {};
     if ('dernierGroupeId' in body) updates.dernier_groupe_id = dernierGroupeId || null;
@@ -110,6 +111,7 @@ export default async function handler(req) {
     if ('firstname'      in body) updates.firstname = firstname || null;
     if ('lastname'       in body) updates.lastname  = lastname  || null;
     if ('name'           in body) updates.name      = name      || null;
+    if ('appearance'     in body) updates.appearance = appearance ?? null;
 
     if (copyFrom) {
       const { data: mine } = await sb.from('coaches').select('invited_by, club_id')
@@ -125,10 +127,10 @@ export default async function handler(req) {
 
     const { data: updated, error } = await sb.from('coaches')
       .update(updates).or(`id.eq.${user.id},user_id.eq.${user.id}`)
-      .select('int_settings, nage_settings').maybeSingle();
+      .select('int_settings, nage_settings, appearance').maybeSingle();
 
     if (error) return json(500, { error: error.message });
-    return json(200, { ok: true, int_settings: updated?.int_settings ?? null, nage_settings: updated?.nage_settings ?? null });
+    return json(200, { ok: true, int_settings: updated?.int_settings ?? null, nage_settings: updated?.nage_settings ?? null, appearance: updated?.appearance ?? null });
   }
 
   return json(405, { error: 'Method not allowed' });

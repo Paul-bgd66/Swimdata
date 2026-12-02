@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { sb } from '@/lib/supabase'
 import styles from './coach.module.css'
 import { CoachContext } from '@/lib/coach-context'
-import type { CoachContextValue, CoachInfo } from '@/lib/coach-context'
+import type { CoachContextValue, CoachInfo, CoachAppearance } from '@/lib/coach-context'
 import type { Club, Nageur, Groupe } from '@/lib/types'
 import { resolveClubColors } from '@/lib/constants'
 import { parseIntSettings, parseNageSettings } from '@/lib/intensites'
@@ -90,6 +90,7 @@ export default function CoachClient() {
 
   const [club,            setClub]            = useState<Club | null>(null)
   const [coach,           setCoach]           = useState<CoachInfo | null>(null)
+  const [coachAppearance, setCoachAppearance] = useState<CoachAppearance>(null)
   const [nageurs,         setNageurs]         = useState<Nageur[]>([])
   const [colors,          setColors]          = useState(() => resolveClubColors({}))
   const [theme,           setTheme]           = useState('light')
@@ -116,9 +117,11 @@ export default function CoachClient() {
 
   useEffect(() => { init() }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Sync CSS colors when club appearance fields change (point 5 — no reload needed)
+  // Sync CSS colors when club or coach appearance changes — no reload needed
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (club) setColors(resolveClubColors(club)) }, [club?.color1, club?.color2, club?.theme])
+  useEffect(() => {
+    if (club) setColors(resolveClubColors({ ...club, ...(coachAppearance ?? {}) }))
+  }, [club?.color1, club?.color2, club?.theme, coachAppearance])
 
   // Lecture du hash à l'ouverture (Cmd+R, Safari recharge, lien direct)
   useEffect(() => {
@@ -176,6 +179,7 @@ export default function CoachClient() {
         firstname?: string | null
         lastname?: string | null
         name?: string | null
+        appearance?: CoachAppearance
       }
       const clubId = coachData.club_id
       if (!clubId) throw new Error('Aucun club associé à ce compte coach.')
@@ -193,6 +197,10 @@ export default function CoachClient() {
         setNameDraftFirst(m.firstName?.split(' ')[0] ?? '')
         setNameDraftLast(m.lastName ?? '')
       }
+
+      // Coach personal appearance
+      const appearance = coachData.appearance ?? null
+      setCoachAppearance(appearance)
 
       // Parse int/nage settings
       const parsedInt  = parseIntSettings(coachData.int_settings  ?? null, clubId, user.id)
@@ -238,7 +246,7 @@ export default function CoachClient() {
       if (!clubRes.ok) throw new Error('Club introuvable (statut ' + clubRes.status + ')')
       const clubData = await clubRes.json() as Club
       setClub(clubData)
-      setColors(resolveClubColors(clubData))
+      setColors(resolveClubColors({ ...clubData, ...(appearance ?? {}) }))
 
       if (nageursRes.ok) {
         const nagData = await nageursRes.json() as Nageur[]
@@ -309,6 +317,10 @@ export default function CoachClient() {
 
   const updateClub = useCallback((patch: Partial<Club>) => {
     setClub(prev => prev ? { ...prev, ...patch } : prev)
+  }, [])
+
+  const updateCoachAppearance = useCallback((a: CoachAppearance) => {
+    setCoachAppearance(a)
   }, [])
 
   const updateIntSettings  = useCallback((s: IntSettings)  => setIntSettings(s),  [])
@@ -402,11 +414,13 @@ export default function CoachClient() {
     groupes, groupeActif: groupeActifState, sousGroupes, sousGroupeActif, nageursFiltres,
     setGroupeActif, setSousGroupeActif, showGroupeSelect, updateGroupes, updateNageurGroupeId,
     updateNageur, removeNageur, addNageur, updateClub,
+    coachAppearance, updateCoachAppearance,
     intSettings, nageSettings, updateIntSettings, updateNageSettings,
   }), [club, coach, nageurs, colors, theme, lang, coachMode, showToast, // eslint-disable-line react-hooks/exhaustive-deps
       groupes, groupeActifState, sousGroupes, sousGroupeActif, nageursFiltres,
       setGroupeActif, showGroupeSelect, updateGroupes, updateNageurGroupeId,
       updateNageur, removeNageur, addNageur, updateClub,
+      coachAppearance, updateCoachAppearance,
       intSettings, nageSettings, updateIntSettings, updateNageSettings])
 
   if (status === 'loading') {
@@ -562,7 +576,7 @@ export default function CoachClient() {
           <button
             onClick={saveCoachName}
             disabled={!nameDraftFirst.trim() || nameSaving}
-            style={{ width: '100%', padding: 10, background: 'var(--c1)', border: 'none', borderRadius: 8, color: '#fff', fontSize: '0.88rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: !nameDraftFirst.trim() || nameSaving ? 0.6 : 1 }}
+            style={{ width: '100%', padding: 10, background: 'var(--ca)', border: 'none', borderRadius: 8, color: '#fff', fontSize: '0.88rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: !nameDraftFirst.trim() || nameSaving ? 0.6 : 1 }}
           >
             {nameSaving ? 'Enregistrement…' : 'Enregistrer'}
           </button>
@@ -578,7 +592,7 @@ export default function CoachClient() {
             <button onClick={() => handleInviteChoice(false)} style={{ flex: 1, padding: 10, border: '1px solid var(--border)', borderRadius: 8, background: 'none', fontSize: '0.85rem', fontWeight: 600, color: 'var(--muted)', cursor: 'pointer', fontFamily: 'inherit' }}>
               Non, réglages par défaut
             </button>
-            <button onClick={() => handleInviteChoice(true)} style={{ flex: 1, padding: 10, background: 'var(--c1)', border: 'none', borderRadius: 8, color: '#fff', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+            <button onClick={() => handleInviteChoice(true)} style={{ flex: 1, padding: 10, background: 'var(--ca)', border: 'none', borderRadius: 8, color: '#fff', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
               Oui, copier ses réglages
             </button>
           </div>

@@ -86,14 +86,15 @@ export default async function handler(req) {
     if (logo_url   !== undefined) updates.logo_url    = logo_url   || null;
     if (Object.keys(updates).length === 0) return json(400, { error: 'Nothing to update' });
 
-    // Verify the authenticated user is a coach of the requested club
+    // Verify the authenticated user is a manager of the requested club
     const { data: coachRow, error: coachErr } = await supabase()
       .from('coaches')
-      .select('club_id')
+      .select('club_id, role')
       .or(`user_id.eq.${user.id},id.eq.${user.id}`)
       .eq('club_id', id)
       .maybeSingle();
     if (coachErr || !coachRow) return json(403, { error: 'Not a coach of this club' });
+    if (coachRow.role !== 'manager') return json(403, { error: 'Manager only' });
 
     const { data, error } = await supabase()
       .from('clubs')

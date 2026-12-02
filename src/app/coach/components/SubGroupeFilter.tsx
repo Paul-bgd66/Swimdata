@@ -12,7 +12,7 @@ export default function SubGroupeFilter() {
     <div className={styles.wrap}>
       <button
         className={`${styles.chip} ${sousGroupeActif === null ? styles.chipActive : ''}`}
-        style={sousGroupeActif === null ? { background: colors.c1 } : {}}
+        style={sousGroupeActif === null ? { background: colors.ca } : {}}
         onClick={() => setSousGroupeActif(null)}
       >
         Tous

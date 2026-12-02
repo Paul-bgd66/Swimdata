@@ -11,6 +11,8 @@ export interface CoachInfo {
   role: string
 }
 
+export type CoachAppearance = { color1?: string | null; color2?: string | null; theme?: string | null } | null
+
 export interface CoachContextValue {
   club:               Club | null
   coach:              CoachInfo | null
@@ -36,7 +38,9 @@ export interface CoachContextValue {
   updateNageur:          (id: string, updates: Partial<Pick<Nageur, 'prenom' | 'nom'>>) => void
   removeNageur:          (id: string) => void
   addNageur:             (n: Nageur) => void
-  updateClub:            (patch: Partial<Club>) => void
+  coachAppearance:          CoachAppearance
+  updateCoachAppearance:    (a: CoachAppearance) => void
+  updateClub:               (patch: Partial<Club>) => void
   intSettings:           IntSettings
   nageSettings:          NageSettings
   updateIntSettings:     (s: IntSettings) => void

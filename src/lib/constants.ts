@@ -64,7 +64,7 @@ function darkenToReadable(hex: string): string {
   return h
 }
 
-export function resolveClubColors(club: { theme?: string; color1?: string; color2?: string }): { c1: string; c2: string; ca: string } {
+export function resolveClubColors(club: { theme?: string | null; color1?: string | null; color2?: string | null }): { c1: string; c2: string; ca: string } {
   const th = THEMES[club.theme || 'default'] ?? THEMES.default
   const c1 = club.color1 || th.color1
   const c2 = club.color2 || th.color2

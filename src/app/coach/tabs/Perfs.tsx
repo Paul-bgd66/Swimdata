@@ -222,7 +222,7 @@ export default function Perfs() {
         return (
           <div key={n.id} className={styles.card}>
             <div className={styles.cardHdr} onClick={() => setOpenId(prev => prev === n.id ? null : n.id)}>
-              <span className={styles.avatar} style={{ background: colors.c1 }}>
+              <span className={styles.avatar} style={{ background: colors.ca }}>
                 {(n.prenom[0] || '').toUpperCase()}{(n.nom[0] || '').toUpperCase()}
               </span>
               <span className={styles.cardName}>{nagNom(n)}</span>
@@ -348,7 +348,7 @@ export default function Perfs() {
 
             <button
               className={styles.submitBtn}
-              style={{ background: colors.c1 }}
+              style={{ background: colors.ca }}
               onClick={submitAdd}
               disabled={apLoading}
             >

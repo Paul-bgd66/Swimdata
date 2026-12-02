@@ -9,15 +9,16 @@ import { THEMES } from '@/lib/constants'
 import styles from './reglages.module.css'
 
 export default function Reglages() {
-  const { club, coach, intSettings, nageSettings, updateIntSettings, updateNageSettings, updateClub, showToast } = useCoach()
+  const { club, coach, coachAppearance, updateCoachAppearance, intSettings, nageSettings, updateIntSettings, updateNageSettings, updateClub, showToast } = useCoach()
 
   const [intDraft,  setIntDraft]  = useState<IntSettings>(intSettings)
   const [nageDraft, setNageDraft] = useState<NageSettings>(nageSettings)
 
-  // Apparence
-  const [themeKey,    setThemeKey]    = useState(club?.theme ?? 'default')
-  const [color1,      setColor1]      = useState(club?.color1 ?? '')
-  const [color2,      setColor2]      = useState(club?.color2 ?? '')
+  // Apparence personnelle (tous les coachs)
+  const [themeKey,    setThemeKey]    = useState(coachAppearance?.theme ?? club?.theme ?? 'default')
+  const [color1,      setColor1]      = useState(coachAppearance?.color1 ?? club?.color1 ?? '')
+  const [color2,      setColor2]      = useState(coachAppearance?.color2 ?? club?.color2 ?? '')
+  // Paramètres du club (manager uniquement)
   const [shortName,   setShortName]   = useState(club?.short_name ?? '')
   const [logoPreview, setLogoPreview] = useState<string | null>(club?.logo_url ?? null)
   const [logoFile,    setLogoFile]    = useState<File | null>(null)
@@ -25,6 +26,7 @@ export default function Reglages() {
   const [savingInt,  setSavingInt]  = useState(false)
   const [savingNage, setSavingNage] = useState(false)
   const [savingApp,  setSavingApp]  = useState(false)
+  const [savingClub, setSavingClub] = useState(false)
   const [newNageName, setNewNageName] = useState('')
 
   useEffect(() => { setIntDraft(intSettings) },  [intSettings])
@@ -113,6 +115,44 @@ export default function Reglages() {
     setColor2(th.color2)
   }
 
+  async function saveApparence() {
+    if (!coach) return
+    setSavingApp(true)
+    try {
+      const token = await getToken()
+      const appearance = { color1: color1 || null, color2: color2 || null, theme: themeKey || null }
+      const r = await fetch('/api/coaches', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ appearance }),
+      })
+      if (!r.ok) throw new Error(await r.text())
+      updateCoachAppearance(appearance)
+      showToast('Couleurs enregistrées ✓')
+    } catch (e) { showToast('Erreur : ' + (e as Error).message) }
+    setSavingApp(false)
+  }
+
+  async function resetApparence() {
+    if (!coach) return
+    setSavingApp(true)
+    try {
+      const token = await getToken()
+      const r = await fetch('/api/coaches', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ appearance: null }),
+      })
+      if (!r.ok) throw new Error(await r.text())
+      updateCoachAppearance(null)
+      setThemeKey(club?.theme ?? 'default')
+      setColor1(club?.color1 ?? '')
+      setColor2(club?.color2 ?? '')
+      showToast('Couleurs du club restaurées ✓')
+    } catch (e) { showToast('Erreur : ' + (e as Error).message) }
+    setSavingApp(false)
+  }
+
   function handleLogoSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) return
@@ -121,12 +161,11 @@ export default function Reglages() {
     setLogoPreview(URL.createObjectURL(file))
   }
 
-  async function saveApparence() {
+  async function saveClub() {
     if (!club) return
-    setSavingApp(true)
+    setSavingClub(true)
     try {
       let logo_url: string | null = logoPreview && !logoFile ? logoPreview : (club.logo_url ?? null)
-
       if (logoFile && club.id) {
         const ext  = logoFile.name.split('.').pop() || 'png'
         const path = `${club.id}/${Date.now()}.${ext}`
@@ -138,19 +177,18 @@ export default function Reglages() {
       } else if (!logoPreview) {
         logo_url = null
       }
-
       const token = await getToken()
       const r = await fetch('/api/clubs', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-        body: JSON.stringify({ id: club.id, color1, color2, theme: themeKey || null, short_name: shortName, logo_url }),
+        body: JSON.stringify({ id: club.id, short_name: shortName, logo_url }),
       })
       if (!r.ok) throw new Error(await r.text())
       const updated = await r.json()
       updateClub(updated)
-      showToast('Couleurs enregistrées ✓')
+      showToast('Club enregistré ✓')
     } catch (e) { showToast('Erreur : ' + (e as Error).message) }
-    setSavingApp(false)
+    setSavingClub(false)
   }
 
   // ── Render ───────────────────────────────────────────────────────────────
@@ -284,10 +322,10 @@ export default function Reglages() {
         </button>
       </section>
 
-      {/* ── Apparence ── */}
+      {/* ── Mes couleurs ── */}
       <section className={styles.section}>
         <div className={styles.sectionHead}>
-          <span className={styles.sectionTitle}>Apparence du club</span>
+          <span className={styles.sectionTitle}>Mes couleurs</span>
         </div>
 
         <div className={styles.themeGrid}>
@@ -318,38 +356,55 @@ export default function Reglages() {
           </label>
         </div>
 
-        <label className={styles.fieldLabel}>
-          <span>Nom court du club</span>
-          <input
-            type="text"
-            value={shortName}
-            onChange={e => setShortName(e.target.value)}
-            className={styles.textInput}
-            placeholder={club?.name ?? ''}
-            maxLength={20}
-          />
-        </label>
-
-        <label className={styles.fieldLabel}>
-          <span>Logo (PNG / JPEG / WebP, max 500 Ko)</span>
-          <label className={styles.logoZone}>
-            {logoPreview
-              ? <img src={logoPreview} alt="Logo" className={styles.logoImg} />
-              : <span className={styles.logoHint}>Choisir une image</span>
-            }
-            <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleLogoSelect} className={styles.hiddenFile} />
-          </label>
-        </label>
-        {(logoPreview || club?.logo_url) && (
-          <button className={styles.ghostBtn} onClick={() => { setLogoPreview(null); setLogoFile(null) }} style={{ marginBottom: 12 }}>
-            Supprimer le logo
-          </button>
-        )}
-
         <button className={styles.saveBtn} onClick={saveApparence} disabled={savingApp}>
           {savingApp ? 'Enregistrement…' : 'Enregistrer'}
         </button>
+
+        <button className={styles.ghostBtn} onClick={resetApparence} disabled={savingApp} style={{ marginTop: 8 }}>
+          Revenir aux couleurs du club
+        </button>
       </section>
+
+      {/* ── Paramètres du club (manager uniquement) ── */}
+      {coach?.role === 'manager' && (
+        <section className={styles.section}>
+          <div className={styles.sectionHead}>
+            <span className={styles.sectionTitle}>Paramètres du club</span>
+          </div>
+
+          <label className={styles.fieldLabel}>
+            <span>Nom court du club</span>
+            <input
+              type="text"
+              value={shortName}
+              onChange={e => setShortName(e.target.value)}
+              className={styles.textInput}
+              placeholder={club?.name ?? ''}
+              maxLength={20}
+            />
+          </label>
+
+          <label className={styles.fieldLabel}>
+            <span>Logo (PNG / JPEG / WebP, max 500 Ko)</span>
+            <label className={styles.logoZone}>
+              {logoPreview
+                ? <img src={logoPreview} alt="Logo" className={styles.logoImg} />
+                : <span className={styles.logoHint}>Choisir une image</span>
+              }
+              <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleLogoSelect} className={styles.hiddenFile} />
+            </label>
+          </label>
+          {(logoPreview || club?.logo_url) && (
+            <button className={styles.ghostBtn} onClick={() => { setLogoPreview(null); setLogoFile(null) }} style={{ marginBottom: 12 }}>
+              Supprimer le logo
+            </button>
+          )}
+
+          <button className={styles.saveBtn} onClick={saveClub} disabled={savingClub}>
+            {savingClub ? 'Enregistrement…' : 'Enregistrer'}
+          </button>
+        </section>
+      )}
     </div>
   )
 }
