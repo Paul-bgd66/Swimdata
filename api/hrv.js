@@ -1,22 +1,16 @@
-// /api/hrv.js
-// POST { rr, nageur, historique, clubId, coachId, lang }
-//   rr         : number[]  — intervalles RR en ms (calculés côté client depuis le fichier)
-//   nageur     : string    — nom du nageur
-//   historique : object[]  — [{ date, note, fc, rmssd }] 5 dernières mesures max
-//   clubId     : string    — id du club (Supabase)
-//   coachId    : string    — id du coach (Supabase)
-//   lang       : string    — 'fr' | 'en' | 'es'
-//
-// Returns { note, commentaire, fc, rmssd, date }
-//
-// TODO Supabase : ajouter auth JWT pour valider clubId/coachId
+// /api/hrv.js (JWT requis)
+// GET → historique groupé (nageur filtrés à ses propres lignes)
+// POST { rr, nageur, historique, lang } → calcule HRV, appel Claude, sauvegarde
+// PUT { entries } → bulk insert pré-calculé
+// DELETE → supprime une entrée
 
 import { createClient } from '@supabase/supabase-js';
+import { resolveAuth } from './_auth.js';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
 };
 
 function json(res, status, body) {
@@ -96,26 +90,26 @@ JSON UNIQUEMENT : {"note":7.5,"commentaire":"…","fc":${fc},"rmssd":${rmssd}}`;
 
 // ── Handler principal ─────────────────────────────────────────────
 export default async function handler(req) {
-  // Preflight CORS
-  if (req.method === 'OPTIONS') {
-    return new Response(null, { status: 204, headers: CORS });
-  }
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
 
-  // ── GET ?clubId=&coachId= → historique groupé par nageur ──
+  const auth = await resolveAuth(req);
+  if (auth.error) return json(null, auth.status, { error: auth.error });
+
+  const { clubId, coachId } = auth;
+
+  // ── GET → historique groupé par nageur ───────────────────────────
   if (req.method === 'GET') {
-    const url = new URL(req.url);
-    const clubId = url.searchParams.get('clubId');
-    const coachId = url.searchParams.get('coachId');
-    if (!clubId || !coachId) return json(null, 400, { error: 'clubId and coachId required' });
-
     const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
-    const { data, error } = await supabase
+    let q = supabase
       .from('hrv')
       .select('nageur_nom, date, note, fc, rmssd, commentaire, source')
       .eq('club_id', clubId)
-      .eq('coach_id', coachId)
-      .order('date', { ascending: false });
-
+      .eq('coach_id', coachId);
+    // Nageur : limité à ses propres lignes
+    if (auth.kind === 'nageur') {
+      q = q.ilike('nageur_nom', auth.normName.replace(/%/g, '').replace(/_/g, '\\_'));
+    }
+    const { data, error } = await q.order('date', { ascending: false });
     if (error) return json(null, 500, { error: error.message });
 
     const map = {};
@@ -130,26 +124,23 @@ export default async function handler(req) {
     return json(null, 200, result);
   }
 
-  // ── PUT { clubId, coachId, entries } → bulk insert entrées pré-calculées ──
+  // ── PUT { entries } → bulk insert pré-calculé ────────────────────
   if (req.method === 'PUT') {
     let body;
     try { body = await req.json(); } catch { return json(null, 400, { error: 'Invalid JSON' }); }
-    const { clubId, coachId, entries } = body;
-    if (!clubId || !coachId || !Array.isArray(entries) || !entries.length) {
-      return json(null, 400, { error: 'clubId, coachId, entries[] required' });
-    }
+    const { entries } = body;
+    if (!Array.isArray(entries) || !entries.length) return json(null, 400, { error: 'entries[] required' });
+
+    const forcedNom = auth.kind === 'nageur'
+      ? [auth.prenom, auth.nom].filter(Boolean).join(' ')
+      : null;
 
     const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
     const rows = entries.map((e) => ({
-      club_id: clubId,
-      coach_id: coachId,
-      nageur_nom: e.nageur_nom,
-      date: e.date,
-      note: e.note ?? null,
-      fc: e.fc || null,
-      rmssd: e.rmssd || null,
-      commentaire: e.commentaire || '',
-      source: e.source || 'manual',
+      club_id: clubId, coach_id: coachId,
+      nageur_nom: forcedNom ?? e.nageur_nom,
+      date: e.date, note: e.note ?? null, fc: e.fc || null,
+      rmssd: e.rmssd || null, commentaire: e.commentaire || '', source: e.source || 'manual',
     }));
 
     const { error } = await supabase.from('hrv').upsert(rows, { onConflict: 'club_id,coach_id,nageur_nom,date' });
@@ -160,15 +151,15 @@ export default async function handler(req) {
     return json(null, 200, { ok: true, count: rows.length });
   }
 
-  // ── DELETE ?clubId=&coachId=&nageurNom=&date= ──────────────────
+  // ── DELETE ────────────────────────────────────────────────────────
   if (req.method === 'DELETE') {
     const url = new URL(req.url);
-    const clubId    = url.searchParams.get('clubId');
-    const coachId   = url.searchParams.get('coachId');
     const nageurNom = url.searchParams.get('nageurNom');
     const date      = url.searchParams.get('date');
-    if (!clubId || !coachId || !nageurNom || !date)
-      return json(null, 400, { error: 'clubId, coachId, nageurNom, date required' });
+    if (!nageurNom || !date) return json(null, 400, { error: 'nageurNom, date required' });
+    // Nageur : vérifie que la ligne lui appartient
+    if (auth.kind === 'nageur' && nageurNom.trim().toLowerCase() !== auth.normName)
+      return json(null, 403, { error: 'Non autorisé' });
     const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
     const { error } = await supabase.from('hrv').delete()
       .eq('club_id', clubId).eq('coach_id', coachId)
@@ -177,20 +168,19 @@ export default async function handler(req) {
     return json(null, 200, { ok: true });
   }
 
-  if (req.method !== 'POST') {
-    return json(null, 405, { error: 'Method not allowed' });
-  }
+  if (req.method !== 'POST') return json(null, 405, { error: 'Method not allowed' });
 
-  // ── Parse body ──
+  // ── POST { rr, nageur, historique, lang, ... } ───────────────────
   let body;
-  try {
-    body = await req.json();
-  } catch {
-    return json(null, 400, { error: 'Invalid JSON body' });
-  }
+  try { body = await req.json(); } catch { return json(null, 400, { error: 'Invalid JSON body' }); }
 
-  const { rr, nageur, historique = [], clubId, coachId, lang = 'fr',
+  const { rr, nageur, historique = [], lang = 'fr',
           palier = null, sdOffset = null, baseline = null, nMesures = null } = body;
+
+  // Nageur : force le nom sur son propre identifiant
+  const nageurNomFinal = auth.kind === 'nageur'
+    ? [auth.prenom, auth.nom].filter(Boolean).join(' ')
+    : (nageur || '');
 
   // ── Validation ──
   if (!Array.isArray(rr) || rr.length < 50) {
@@ -204,7 +194,7 @@ export default async function handler(req) {
       error: `Seulement ${validRR.length} intervalles valides (300–2000 ms). Minimum 50 requis.`,
     });
   }
-  if (!nageur) {
+  if (!nageurNomFinal) {
     return json(null, 400, { error: 'Champ nageur requis.' });
   }
 
@@ -226,7 +216,7 @@ export default async function handler(req) {
       body: JSON.stringify({
         model: 'claude-haiku-4-5-20251001',
         max_tokens: 400,
-        messages: [{ role: 'user', content: buildPrompt(nageur, fc, rmssd, validRR.length, historique, lang, { palier, sdOffset, baseline, nMesures }) }],
+        messages: [{ role: 'user', content: buildPrompt(nageurNomFinal, fc, rmssd, validRR.length, historique, lang, { palier, sdOffset, baseline, nMesures }) }],
       }),
     });
 
@@ -257,20 +247,16 @@ export default async function handler(req) {
   };
 
   // ── Sauvegarde Supabase ──
-  // index.html utilise le POST comme seul chemin de sauvegarde (pas de PUT après).
-  // L'appli React fait ensuite un PUT redondant mais idempotent — pas de problème.
-  if (clubId && coachId) {
-    try {
-      const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
-      const { error: dbErr } = await supabase.from('hrv').upsert({
-        club_id: clubId, coach_id: coachId, nageur_nom: nageur,
-        date: entry.date, note: entry.note, fc: entry.fc,
-        rmssd: entry.rmssd, commentaire: entry.commentaire, source: entry.source,
-      }, { onConflict: 'club_id,coach_id,nageur_nom,date' });
-      if (dbErr) console.error('[hrv POST] upsert error:', dbErr.message);
-    } catch (err) {
-      console.error('[hrv POST] supabase error:', err.message);
-    }
+  try {
+    const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
+    const { error: dbErr } = await supabase.from('hrv').upsert({
+      club_id: clubId, coach_id: coachId, nageur_nom: nageurNomFinal,
+      date: entry.date, note: entry.note, fc: entry.fc,
+      rmssd: entry.rmssd, commentaire: entry.commentaire, source: entry.source,
+    }, { onConflict: 'club_id,coach_id,nageur_nom,date' });
+    if (dbErr) console.error('[hrv POST] upsert error:', dbErr.message);
+  } catch (err) {
+    console.error('[hrv POST] supabase error:', err.message);
   }
 
   return json(null, 200, entry);

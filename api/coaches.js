@@ -1,8 +1,11 @@
 // /api/coaches.js
-// POST { clubId, initials, passwordHash }  → verify coach PIN, return coach row
-// GET  ?clubId=                            → list coaches for a club (no hashes)
+// GET  (no params, JWT)  → own coach profile
+// GET  ?clubId= (JWT)    → list coaches for a club (same club only)
+// POST                   → 410 (login PIN supprimé)
+// PATCH (JWT)            → mise à jour apparence/réglages
 
 import { createClient } from '@supabase/supabase-js';
+import { resolveAuth } from './_auth.js';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -27,23 +30,37 @@ export default async function handler(req) {
   const url = new URL(req.url);
 
   if (req.method === 'GET') {
-    const clubId = url.searchParams.get('clubId');
-    const userId = url.searchParams.get('userId');
-    const email  = url.searchParams.get('email');
+    const auth = await resolveAuth(req);
+    if (auth.error) return json(auth.status, { error: auth.error });
 
-    // Résolution club_id depuis l'UUID auth ou l'email du coach (service key → contourne RLS)
-    if (userId || email) {
-      const sb = supabase();
-      let q = sb.from('coaches').select('id, club_id, role, dernier_groupe_id, user_id, int_settings, nage_settings, invited_by, firstname, lastname, name, appearance');
-      q = userId ? q.or(`id.eq.${userId},user_id.eq.${userId}`) : q.eq('email', email);
-      const { data, error } = await q.maybeSingle();
+    const sb = supabase();
+    const clubIdParam = url.searchParams.get('clubId');
+
+    // ?clubId= → liste des coachs du club (coach uniquement, même club)
+    if (clubIdParam) {
+      if (auth.kind !== 'coach') return json(403, { error: 'Coach uniquement' });
+      if (clubIdParam !== auth.clubId) return json(403, { error: 'Club non autorisé' });
+      const { data, error } = await sb
+        .from('coaches')
+        .select('id, club_id, name, firstname, lastname, email, initials, color, has_pin, role, visitor_mode')
+        .eq('club_id', auth.clubId)
+        .order('role', { ascending: true });
       if (error) return json(500, { error: error.message });
-      if (!data || !data.club_id) return json(404, { error: 'Coach not found' });
-      // Backfill user_id if still empty (at login with known Auth UUID)
-      if (userId && !data.user_id) {
-        await sb.from('coaches').update({ user_id: userId }).eq('id', data.id);
+      return json(200, data);
+    }
+
+    // Pas de params → profil propre (coach) ou réglages du coach (nageur)
+    if (auth.kind === 'coach') {
+      const { data, error } = await sb.from('coaches')
+        .select('id, club_id, role, dernier_groupe_id, user_id, int_settings, nage_settings, invited_by, firstname, lastname, name, appearance')
+        .eq('id', auth.coachId)
+        .maybeSingle();
+      if (error) return json(500, { error: error.message });
+      if (!data) return json(404, { error: 'Coach introuvable' });
+      // Backfill user_id si encore vide (migration progressive)
+      if (!data.user_id) {
+        await sb.from('coaches').update({ user_id: auth.userId }).eq('id', data.id);
       }
-      // Resolve name of inviting coach
       let invited_by_name = null;
       if (data.invited_by) {
         const { data: inv } = await sb.from('coaches').select('firstname, lastname, name').eq('id', data.invited_by).maybeSingle();
@@ -60,16 +77,16 @@ export default async function handler(req) {
       });
     }
 
-    if (!clubId) return json(400, { error: 'clubId, userId or email required' });
+    // Nageur → réglages de son coach (couleurs d'intensités, nages)
+    if (auth.kind === 'nageur' && auth.coachId) {
+      const { data } = await sb.from('coaches')
+        .select('int_settings, nage_settings')
+        .eq('id', auth.coachId)
+        .maybeSingle();
+      return json(200, { int_settings: data?.int_settings ?? null, nage_settings: data?.nage_settings ?? null });
+    }
 
-    const { data, error } = await supabase()
-      .from('coaches')
-      .select('id, club_id, name, firstname, lastname, email, initials, color, has_pin, role, visitor_mode')
-      .eq('club_id', clubId)
-      .order('role', { ascending: true });
-
-    if (error) return json(500, { error: error.message });
-    return json(200, data);
+    return json(400, { error: 'Paramètre manquant' });
   }
 
   if (req.method === 'POST') {

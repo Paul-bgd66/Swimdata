@@ -1,16 +1,17 @@
 // /api/invite.js
-// POST { email, role?, coachId?, clubId?, firstName?, lastName? }
+// POST { email, role?, coachId?, clubId?, firstName?, lastName? } (JWT manager requis)
 //   role: 'swimmer' (défaut) ou 'coach'
 // → invite via Supabase Auth admin API, stocke role/coachId/clubId/firstName/lastName dans user_metadata
 
 import { createClient } from '@supabase/supabase-js';
+import { resolveAuth } from './_auth.js';
 
 export const config = { runtime: 'edge' };
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
 };
 
 function json(status, body) {
@@ -24,10 +25,18 @@ export default async function handler(req) {
   if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
   if (req.method !== 'POST') return json(405, { error: 'Method not allowed' });
 
+  // Seul un coach manager peut inviter
+  const auth = await resolveAuth(req);
+  if (auth.error) return json(auth.status, { error: auth.error });
+  if (auth.kind !== 'coach' || auth.role !== 'manager') return json(403, { error: 'Manager uniquement' });
+
   let body;
   try { body = await req.json(); } catch { return json(400, { error: 'Invalid JSON' }); }
 
   const { email, role, coachId, clubId, firstName, lastName, groupeId, invitedBy } = body || {};
+
+  // Le clubId de l'invitation doit correspondre au club du manager
+  if (clubId && clubId !== auth.clubId) return json(403, { error: 'Club non autorisé' });
   if (!email) return json(400, { error: 'Email requis' });
 
   const _role = role === 'coach' ? 'coach' : 'swimmer';

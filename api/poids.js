@@ -1,14 +1,14 @@
-// /api/poids.js
-// GET    ?clubId=&coachId=            → swimmers + entries triées par date DESC
-// PUT    { clubId, coachId, entries } → upsert entrées poids
-// DELETE ?clubId=&coachId=&prenom=&nom=&date= → supprime une mesure
+// /api/poids.js (JWT requis)
+// GET → poids groupés (nageur filtrés à ses propres lignes)
+// PUT / DELETE → coach + nageur (nageur forcé sur son nom)
 
 import { createClient } from '@supabase/supabase-js';
+import { resolveAuth } from './_auth.js';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
 };
 
 function json(res, status, body) {
@@ -21,61 +21,57 @@ function json(res, status, body) {
 export default async function handler(req) {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
 
+  const auth = await resolveAuth(req);
+  if (auth.error) return json(null, auth.status, { error: auth.error });
+
+  const { clubId, coachId } = auth;
   const url = new URL(req.url);
+  const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
 
-  // ── GET ?clubId=&coachId= ──────────────────────────────────────────
+  // ── GET ──────────────────────────────────────────────────────────
   if (req.method === 'GET') {
-    const clubId = url.searchParams.get('clubId');
-    const coachId = url.searchParams.get('coachId');
-    if (!clubId || !coachId) return json(null, 400, { error: 'clubId and coachId required' });
-
-    const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
-    const { data, error } = await supabase
+    let q = supabase
       .from('poids')
       .select('prenom, nom, date, weight')
       .eq('club_id', clubId)
-      .eq('coach_id', coachId)
-      .order('date', { ascending: false });
-
+      .eq('coach_id', coachId);
+    // Nageur : limité à ses propres lignes
+    if (auth.kind === 'nageur') {
+      q = q.eq('prenom', auth.prenom).eq('nom', auth.nom);
+    }
+    const { data, error } = await q.order('date', { ascending: false });
     if (error) {
       console.error('[poids GET] supabase error', JSON.stringify(error));
       return json(null, 500, { error: error.message });
     }
 
-    // Grouper par (prenom, nom)
     const map = {};
     (data || []).forEach((row) => {
       const key = row.prenom + '|' + (row.nom || '');
       if (!map[key]) map[key] = { prenom: row.prenom, nom: row.nom || '', entries: [] };
       map[key].entries.push({ date: row.date, weight: row.weight });
     });
-
     return json(null, 200, Object.values(map));
   }
 
-  // ── PUT { clubId, coachId, entries[] } ────────────────────────────
+  // ── PUT ──────────────────────────────────────────────────────────
   if (req.method === 'PUT') {
     let body;
     try { body = await req.json(); } catch { return json(null, 400, { error: 'Invalid JSON' }); }
-    const { clubId, coachId, entries } = body;
-    if (!clubId || !coachId || !Array.isArray(entries) || !entries.length) {
-      return json(null, 400, { error: 'clubId, coachId, entries[] required' });
-    }
+    const { entries } = body;
+    if (!Array.isArray(entries) || !entries.length) return json(null, 400, { error: 'entries[] required' });
 
-    const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
+    const forcedPrenom = auth.kind === 'nageur' ? auth.prenom : null;
+    const forcedNom    = auth.kind === 'nageur' ? auth.nom    : null;
+
     const rows = entries.map((e) => ({
-      club_id: clubId,
-      coach_id: coachId,
-      prenom: e.prenom,
-      nom: e.nom || '',
-      date: e.date,
+      club_id: clubId, coach_id: coachId,
+      prenom: forcedPrenom ?? e.prenom,
+      nom:    forcedNom    ?? (e.nom || ''),
+      date:   e.date,
       weight: e.weight,
     }));
-
-    const { error } = await supabase
-      .from('poids')
-      .upsert(rows, { onConflict: 'club_id,coach_id,prenom,nom,date' });
-
+    const { error } = await supabase.from('poids').upsert(rows, { onConflict: 'club_id,coach_id,prenom,nom,date' });
     if (error) {
       console.error('[poids PUT] supabase error', JSON.stringify(error));
       return json(null, 500, { error: error.message });
@@ -83,16 +79,15 @@ export default async function handler(req) {
     return json(null, 200, { ok: true, count: rows.length });
   }
 
-  // ── DELETE ?clubId=&coachId=&prenom=&nom=&date= ───────────────────
+  // ── DELETE ───────────────────────────────────────────────────────
   if (req.method === 'DELETE') {
-    const clubId  = url.searchParams.get('clubId');
-    const coachId = url.searchParams.get('coachId');
-    const prenom  = url.searchParams.get('prenom');
-    const nom     = url.searchParams.get('nom') ?? '';
-    const date    = url.searchParams.get('date');
-    if (!clubId || !coachId || !prenom || !date)
-      return json(null, 400, { error: 'clubId, coachId, prenom, date required' });
-    const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
+    const prenom = url.searchParams.get('prenom');
+    const nom    = url.searchParams.get('nom') ?? '';
+    const date   = url.searchParams.get('date');
+    if (!prenom || !date) return json(null, 400, { error: 'prenom, date required' });
+    // Nageur : vérifie que la ligne lui appartient
+    if (auth.kind === 'nageur' && (prenom !== auth.prenom || nom !== auth.nom))
+      return json(null, 403, { error: 'Non autorisé' });
     const { error } = await supabase.from('poids').delete()
       .eq('club_id', clubId).eq('coach_id', coachId)
       .eq('prenom', prenom).eq('nom', nom).eq('date', date);
