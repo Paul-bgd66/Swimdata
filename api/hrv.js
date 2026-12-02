@@ -66,7 +66,7 @@ FC moyenne : ${fc} bpm. RMSSD : ${rmssd} ms. Battements analysés : ${rrCount}.
 Score personnel calculé : ${scoreCtx.palier} (écart ${sdStr}${baseStr}${nStr}).
 ${histLine}
 
-Rédige 2 phrases MAX, style coach, tutoiement. Ton commentaire DOIT être cohérent avec le palier "${scoreCtx.palier}" : tu l'expliques et tu conseilles en conséquence. Tu ne réévalues pas le score.
+Rédige exactement 2 phrases courtes. Le lecteur est le coach, pas le nageur : écris à la 3e personne en utilisant le prénom (ex. "Paul est…"). Ton neutre, factuel, rassurant : constat chiffré (RMSSD du jour vs sa normale si disponible) puis au plus un conseil simple. Interdit : tutoiement, points d'exclamation, vocabulaire alarmiste (alerte, danger, épuisé, compromise), jargon physiologique. Le commentaire DOIT être cohérent avec le palier "${scoreCtx.palier}" ; tu ne réévalues pas le score.
 ${langInstr}
 JSON UNIQUEMENT : {"commentaire":"…","fc":${fc},"rmssd":${rmssd}}`;
   }
