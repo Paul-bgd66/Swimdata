@@ -39,11 +39,39 @@ function calcMetrics(rr) {
 }
 
 // ── Prompt Claude ─────────────────────────────────────────────────
-function buildPrompt(nageur, fc, rmssd, rrCount, historique, lang) {
+function buildPrompt(nageur, fc, rmssd, rrCount, historique, lang, scoreCtx) {
   const cutoff = new Date();
   cutoff.setFullYear(cutoff.getFullYear() - 1);
   const recentHist = (historique || []).filter((h) => new Date(h.date) >= cutoff);
 
+  const langInstr =
+    lang === 'en'
+      ? 'Reply in English.'
+      : lang === 'es'
+      ? 'Responde en español.'
+      : 'Réponds en français.';
+
+  // ── Branche score personnel (appelé depuis l'appli React) ──
+  if (scoreCtx?.palier) {
+    const sdStr  = scoreCtx.sdOffset != null
+      ? `${scoreCtx.sdOffset >= 0 ? '+' : ''}${scoreCtx.sdOffset.toFixed(2)} σ`
+      : '';
+    const baseStr = scoreCtx.baseline ? `, normale personnelle ${scoreCtx.baseline} ms` : '';
+    const nStr    = scoreCtx.nMesures ? ` (${scoreCtx.nMesures} mesures de référence)` : '';
+    const histLine = recentHist.length >= 2
+      ? 'Historique récent : ' + recentHist.slice(-5).map((h) => `${h.date} RMSSD=${h.rmssd ?? '?'} ms`).join(' | ')
+      : '';
+    return `Nageur : ${nageur}. Test HRV orthostatique.
+FC moyenne : ${fc} bpm. RMSSD : ${rmssd} ms. Battements analysés : ${rrCount}.
+Score personnel calculé : ${scoreCtx.palier} (écart ${sdStr}${baseStr}${nStr}).
+${histLine}
+
+Rédige exactement 2 phrases courtes. Le lecteur est le coach, pas le nageur : écris à la 3e personne en utilisant le prénom (ex. "Paul est…"). Ton neutre, factuel, rassurant : constat chiffré (RMSSD du jour vs sa normale si disponible) puis au plus un conseil simple. Interdit : tutoiement, points d'exclamation, vocabulaire alarmiste (alerte, danger, épuisé, compromise), jargon physiologique. Le commentaire DOIT être cohérent avec le palier "${scoreCtx.palier}" ; tu ne réévalues pas le score.
+${langInstr}
+JSON UNIQUEMENT : {"commentaire":"…","fc":${fc},"rmssd":${rmssd}}`;
+  }
+
+  // ── Branche legacy (ancien index.html — pas de scoreCtx) ──
   const histCtx =
     recentHist.length >= 2
       ? 'Historique récent (12 mois) : ' +
@@ -52,13 +80,6 @@ function buildPrompt(nageur, fc, rmssd, rrCount, historique, lang) {
           .map((h) => `${h.date} score=${h.note}/10`)
           .join(' | ')
       : `Pas encore d'historique suffisant (${recentHist.length}/7 mesures pour le profil personnel).`;
-
-  const langInstr =
-    lang === 'en'
-      ? 'Reply in English.'
-      : lang === 'es'
-      ? 'Responde en español.'
-      : 'Réponds en français.';
 
   return `Nageur : ${nageur}. Test HRV orthostatique.
 FC moyenne : ${fc} bpm. RMSSD : ${rmssd} ms. Battements analysés : ${rrCount}.
@@ -168,7 +189,8 @@ export default async function handler(req) {
     return json(null, 400, { error: 'Invalid JSON body' });
   }
 
-  const { rr, nageur, historique = [], clubId, coachId, lang = 'fr' } = body;
+  const { rr, nageur, historique = [], clubId, coachId, lang = 'fr',
+          palier = null, sdOffset = null, baseline = null, nMesures = null } = body;
 
   // ── Validation ──
   if (!Array.isArray(rr) || rr.length < 50) {
@@ -189,8 +211,10 @@ export default async function handler(req) {
   // ── Calcul métriques ──
   const { fc, rmssd } = calcMetrics(validRR);
 
-  // ── Appel Claude (API key côté serveur uniquement) ──
-  let parsed;
+  // ── Appel Claude (toujours optionnel — ne bloque jamais la sauvegarde) ──
+  let claudeNote = null;
+  let claudeCommentaire = '';
+
   try {
     const anthropicRes = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -200,60 +224,52 @@ export default async function handler(req) {
         'anthropic-version': '2023-06-01',
       },
       body: JSON.stringify({
-        model: 'claude-sonnet-4-5',
+        model: 'claude-haiku-4-5-20251001',
         max_tokens: 400,
-        messages: [
-          {
-            role: 'user',
-            content: buildPrompt(nageur, fc, rmssd, validRR.length, historique, lang),
-          },
-        ],
+        messages: [{ role: 'user', content: buildPrompt(nageur, fc, rmssd, validRR.length, historique, lang, { palier, sdOffset, baseline, nMesures }) }],
       }),
     });
 
-    const data = await anthropicRes.json();
-    let raw = (data.content || []).find((b) => b.type === 'text')?.text || '';
-    raw = raw.replace(/```json|```/g, '').trim();
-    parsed = JSON.parse(raw);
+    if (anthropicRes.ok) {
+      const data = await anthropicRes.json();
+      const raw  = ((data.content || []).find((b) => b.type === 'text')?.text || '').trim();
+      const jsonMatch = raw.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        const parsed   = JSON.parse(jsonMatch[0]);
+        claudeNote     = parsed.note       ?? null;
+        claudeCommentaire = parsed.commentaire || '';
+      }
+    } else {
+      const errText = await anthropicRes.text().catch(() => '');
+      console.warn('[hrv POST] Claude HTTP', anthropicRes.status, errText.slice(0, 200));
+    }
   } catch (err) {
-    return json(null, 502, { error: 'Erreur analyse Claude : ' + err.message });
+    console.warn('[hrv POST] Claude error:', err.message);
   }
 
   const entry = {
     date: new Date().toISOString().slice(0, 10),
-    note: parsed.note,
-    commentaire: parsed.commentaire || '',
+    note: claudeNote,
+    commentaire: claudeCommentaire,
     source: 'rr',
-    fc: parsed.fc || fc,
-    rmssd: parsed.rmssd || rmssd,
+    fc,
+    rmssd,
   };
 
   // ── Sauvegarde Supabase ──
+  // index.html utilise le POST comme seul chemin de sauvegarde (pas de PUT après).
+  // L'appli React fait ensuite un PUT redondant mais idempotent — pas de problème.
   if (clubId && coachId) {
     try {
-      const supabase = createClient(
-        process.env.SUPABASE_URL,
-        process.env.SUPABASE_SERVICE_KEY
-      );
-
-      const { error: dbErr } = await supabase.from('hrv').insert({
-        club_id: clubId,
-        coach_id: coachId,
-        nageur_nom: nageur,
-        date: entry.date,
-        note: entry.note,
-        fc: entry.fc,
-        rmssd: entry.rmssd,
-        commentaire: entry.commentaire,
-        source: entry.source,
-      });
-
-      if (dbErr) {
-        // On log l'erreur mais on retourne quand même le résultat calculé
-        console.error('Supabase insert error:', dbErr.message);
-      }
+      const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
+      const { error: dbErr } = await supabase.from('hrv').upsert({
+        club_id: clubId, coach_id: coachId, nageur_nom: nageur,
+        date: entry.date, note: entry.note, fc: entry.fc,
+        rmssd: entry.rmssd, commentaire: entry.commentaire, source: entry.source,
+      }, { onConflict: 'club_id,coach_id,nageur_nom,date' });
+      if (dbErr) console.error('[hrv POST] upsert error:', dbErr.message);
     } catch (err) {
-      console.error('Supabase error:', err.message);
+      console.error('[hrv POST] supabase error:', err.message);
     }
   }
 

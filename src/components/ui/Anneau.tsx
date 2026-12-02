@@ -10,18 +10,20 @@ const DIM: Record<Taille, { px: number; sw: number; fs: number }> = {
 }
 
 interface AnneauProps {
-  valeur: number | null
+  valeur:   number | null
+  display?: number | string | null
   couleur?: string
-  label?: string
-  taille?: Taille
+  label?:   string
+  taille?:  Taille
 }
 
-export default function Anneau({ valeur, couleur = '#06B6D4', label, taille = 'md' }: AnneauProps) {
+export default function Anneau({ valeur, display, couleur = '#06B6D4', label, taille = 'md' }: AnneauProps) {
   const { px, sw, fs } = DIM[taille]
-  const r    = (px - sw) / 2
-  const circ = 2 * Math.PI * r
-  const pct  = valeur == null ? 0 : Math.max(0, Math.min(100, valeur))
-  const dash = (pct / 100) * circ
+  const r     = (px - sw) / 2
+  const circ  = 2 * Math.PI * r
+  const pct   = valeur == null ? 0 : Math.max(0, Math.min(100, valeur))
+  const dash  = (pct / 100) * circ
+  const shown = display != null ? display : (valeur == null ? '—' : pct)
 
   return (
     <div className={styles.wrap}>
@@ -47,7 +49,7 @@ export default function Anneau({ valeur, couleur = '#06B6D4', label, taille = 'm
           fontFamily="'DM Sans', sans-serif"
           fontWeight="700"
         >
-          {valeur == null ? '—' : pct}
+          {shown}
         </text>
       </svg>
       {label && <span className={styles.label}>{label}</span>}

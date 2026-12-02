@@ -6,16 +6,17 @@ import styles from './miniGraphe.module.css'
 interface DataPoint { date: string; value: number }
 
 interface MiniGrapheProps {
-  data:          DataPoint[]
-  color:         string
-  formatY?:      (v: number) => string
-  invertY?:      boolean
-  onPointClick?: (date: string) => void
-  height?:       number
+  data:           DataPoint[]
+  color:          string
+  formatY?:       (v: number) => string
+  invertY?:       boolean
+  onPointClick?:  (date: string) => void
+  height?:        number
+  referenceLine?: number
 }
 
 export default function MiniGraphe({
-  data, color, formatY, invertY = false, onPointClick, height = 120,
+  data, color, formatY, invertY = false, onPointClick, height = 120, referenceLine,
 }: MiniGrapheProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const chartRef  = useRef<any>(null)
@@ -37,19 +38,30 @@ export default function MiniGraphe({
       chartRef.current = new Chart(el, {
         type: 'line',
         data: {
-          labels:   data.map(e => e.date.slice(5)),
-          datasets: [{
-            data:                 data.map(e => e.value),
-            borderColor:          color,
-            backgroundColor:      color + '18',
-            borderWidth:          2,
-            pointRadius:          3.5,
-            pointBackgroundColor: color,
-            pointBorderColor:     '#fff',
-            pointBorderWidth:     1.5,
-            fill:                 true,
-            tension:              0.3,
-          }],
+          labels:   data.map(e => { const [mo, dy] = e.date.slice(5).split('-'); return `${dy}/${mo}` }),
+          datasets: [
+            {
+              data:                 data.map(e => e.value),
+              borderColor:          color,
+              backgroundColor:      color + '18',
+              borderWidth:          2,
+              pointRadius:          3.5,
+              pointBackgroundColor: color,
+              pointBorderColor:     '#fff',
+              pointBorderWidth:     1.5,
+              fill:                 true,
+              tension:              0.3,
+            },
+            ...(referenceLine !== undefined ? [{
+              data:        Array(data.length).fill(referenceLine) as number[],
+              borderColor: muted + '99',
+              borderWidth: 1.5,
+              borderDash:  [5, 5],
+              pointRadius: 0,
+              fill:        false,
+              tension:     0,
+            }] : []),
+          ],
         },
         options: {
           responsive: true,
@@ -84,7 +96,7 @@ export default function MiniGraphe({
       chartRef.current?.destroy()
       chartRef.current = null
     }
-  }, [data, color, invertY, onPointClick])  // formatY omitted — stable callers pass a module-level fn
+  }, [data, color, invertY, onPointClick, referenceLine])  // formatY omitted — stable callers pass a module-level fn
 
   if (!data.length) return null
   return (

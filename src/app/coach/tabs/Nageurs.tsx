@@ -11,6 +11,7 @@ import Bouton from '@/components/ui/Bouton'
 import Modale from '@/components/ui/Modale'
 import MiniGraphe from '@/components/ui/MiniGraphe'
 import { todayLocal, addDays, formatFr } from '@/lib/dates'
+import { normName } from '@/lib/hrv'
 import styles from './nageurs.module.css'
 
 interface HrvRow  { nageur_nom: string; historique: HrvEntry[] }
@@ -162,7 +163,7 @@ export default function Nageurs() {
       ])
       if (hRes.ok) {
         const all = await hRes.json() as HrvRow[]
-        setHrv(all.find(x => x.nageur_nom === name)?.historique ?? [])
+        setHrv(all.find(x => normName(x.nageur_nom) === normName(name))?.historique ?? [])
       } else { setHrv([]) }
       if (pRes.ok) {
         const all = await pRes.json() as PoidsRow[]
