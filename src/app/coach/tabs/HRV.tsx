@@ -124,10 +124,22 @@ export default function CoachHRV() {
       let date = today
       let aiOk = false
 
+      // pré-calcul du score personnel pour contextualiser Claude
+      const clientM   = calcMetricsClient(rr)
+      const preScore  = calcHrvScore(clientM.rmssd, selected.entries)
+      const nWithRmssdPre = selected.entries.filter(e => e.rmssd != null).length
+
       try {
         const r1 = await fetch('/api/hrv', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ rr, nageur: nageurName, historique: selected.entries, clubId: club.id, coachId: coach.id, lang: 'fr' }),
+          body: JSON.stringify({
+            rr, nageur: nageurName, historique: selected.entries,
+            clubId: club.id, coachId: coach.id, lang: 'fr',
+            palier:   preScore.sdOffset !== null ? preScore.label : null,
+            sdOffset: preScore.sdOffset,
+            baseline: preScore.baselineRmssd,
+            nMesures: nWithRmssdPre,
+          }),
         })
         const rawText = await r1.text()
         let result: Record<string, unknown> = {}
@@ -143,9 +155,8 @@ export default function CoachHRV() {
       } catch { /* network error — fall through to client fallback */ }
 
       if (rmssd == null || fc == null) {
-        const m = calcMetricsClient(rr)
-        if (rmssd == null) rmssd = m.rmssd
-        if (fc    == null) fc    = m.fc
+        if (rmssd == null) rmssd = clientM.rmssd
+        if (fc    == null) fc    = clientM.fc
       }
 
       if (!aiOk) {
@@ -273,7 +284,8 @@ export default function CoachHRV() {
         <div className={styles.card}>
           <div className={styles.cardTop} style={{ color: `var(${lastScore?.colorVar ?? '--hrv-calib'})` }}>
             <Anneau
-              valeur={lastEntry.rmssd != null ? Math.min(100, Math.round(lastEntry.rmssd)) : null}
+              valeur={lastEntry.rmssd}
+              display={lastEntry.rmssd != null ? Math.round(lastEntry.rmssd) : null}
               couleur="currentColor"
               taille="lg"
               label={lastScore?.baselineRmssd != null ? `vs ${lastScore.baselineRmssd} ms` : undefined}

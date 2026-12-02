@@ -39,11 +39,39 @@ function calcMetrics(rr) {
 }
 
 // ── Prompt Claude ─────────────────────────────────────────────────
-function buildPrompt(nageur, fc, rmssd, rrCount, historique, lang) {
+function buildPrompt(nageur, fc, rmssd, rrCount, historique, lang, scoreCtx) {
   const cutoff = new Date();
   cutoff.setFullYear(cutoff.getFullYear() - 1);
   const recentHist = (historique || []).filter((h) => new Date(h.date) >= cutoff);
 
+  const langInstr =
+    lang === 'en'
+      ? 'Reply in English.'
+      : lang === 'es'
+      ? 'Responde en español.'
+      : 'Réponds en français.';
+
+  // ── Branche score personnel (appelé depuis l'appli React) ──
+  if (scoreCtx?.palier) {
+    const sdStr  = scoreCtx.sdOffset != null
+      ? `${scoreCtx.sdOffset >= 0 ? '+' : ''}${scoreCtx.sdOffset.toFixed(2)} σ`
+      : '';
+    const baseStr = scoreCtx.baseline ? `, normale personnelle ${scoreCtx.baseline} ms` : '';
+    const nStr    = scoreCtx.nMesures ? ` (${scoreCtx.nMesures} mesures de référence)` : '';
+    const histLine = recentHist.length >= 2
+      ? 'Historique récent : ' + recentHist.slice(-5).map((h) => `${h.date} RMSSD=${h.rmssd ?? '?'} ms`).join(' | ')
+      : '';
+    return `Nageur : ${nageur}. Test HRV orthostatique.
+FC moyenne : ${fc} bpm. RMSSD : ${rmssd} ms. Battements analysés : ${rrCount}.
+Score personnel calculé : ${scoreCtx.palier} (écart ${sdStr}${baseStr}${nStr}).
+${histLine}
+
+Rédige 2 phrases MAX, style coach, tutoiement. Ton commentaire DOIT être cohérent avec le palier "${scoreCtx.palier}" : tu l'expliques et tu conseilles en conséquence. Tu ne réévalues pas le score.
+${langInstr}
+JSON UNIQUEMENT : {"commentaire":"…","fc":${fc},"rmssd":${rmssd}}`;
+  }
+
+  // ── Branche legacy (ancien index.html — pas de scoreCtx) ──
   const histCtx =
     recentHist.length >= 2
       ? 'Historique récent (12 mois) : ' +
@@ -52,13 +80,6 @@ function buildPrompt(nageur, fc, rmssd, rrCount, historique, lang) {
           .map((h) => `${h.date} score=${h.note}/10`)
           .join(' | ')
       : `Pas encore d'historique suffisant (${recentHist.length}/7 mesures pour le profil personnel).`;
-
-  const langInstr =
-    lang === 'en'
-      ? 'Reply in English.'
-      : lang === 'es'
-      ? 'Responde en español.'
-      : 'Réponds en français.';
 
   return `Nageur : ${nageur}. Test HRV orthostatique.
 FC moyenne : ${fc} bpm. RMSSD : ${rmssd} ms. Battements analysés : ${rrCount}.
@@ -168,7 +189,8 @@ export default async function handler(req) {
     return json(null, 400, { error: 'Invalid JSON body' });
   }
 
-  const { rr, nageur, historique = [], clubId, coachId, lang = 'fr' } = body;
+  const { rr, nageur, historique = [], clubId, coachId, lang = 'fr',
+          palier = null, sdOffset = null, baseline = null, nMesures = null } = body;
 
   // ── Validation ──
   if (!Array.isArray(rr) || rr.length < 50) {
@@ -204,7 +226,7 @@ export default async function handler(req) {
       body: JSON.stringify({
         model: 'claude-haiku-4-5-20251001',
         max_tokens: 400,
-        messages: [{ role: 'user', content: buildPrompt(nageur, fc, rmssd, validRR.length, historique, lang) }],
+        messages: [{ role: 'user', content: buildPrompt(nageur, fc, rmssd, validRR.length, historique, lang, { palier, sdOffset, baseline, nMesures }) }],
       }),
     });
 
