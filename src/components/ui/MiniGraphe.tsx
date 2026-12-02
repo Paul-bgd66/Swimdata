@@ -38,7 +38,7 @@ export default function MiniGraphe({
       chartRef.current = new Chart(el, {
         type: 'line',
         data: {
-          labels:   data.map(e => e.date.slice(5)),
+          labels:   data.map(e => { const [mo, dy] = e.date.slice(5).split('-'); return `${dy}/${mo}` }),
           datasets: [
             {
               data:                 data.map(e => e.value),

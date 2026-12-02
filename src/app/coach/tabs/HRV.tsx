@@ -20,9 +20,12 @@ interface NageurHrv {
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-function sdToPercent(sd: number | null): number | null {
-  if (sd === null) return null
-  return Math.round(Math.min(100, Math.max(0, (sd + 2) / 4 * 100)))
+function calcMetricsClient(rr: number[]): { fc: number; rmssd: number } {
+  const meanRR = rr.reduce((a, b) => a + b, 0) / rr.length
+  const fc = Math.round((60000 / meanRR) * 10) / 10
+  const diffs = rr.slice(1).map((v, i) => v - rr[i])
+  const rmssd = Math.round(Math.sqrt(diffs.reduce((a, b) => a + b * b, 0) / diffs.length) * 10) / 10
+  return { fc, rmssd }
 }
 
 function parseRRFile(text: string): number[] {
@@ -95,12 +98,14 @@ export default function CoachHRV() {
   // ── Upload RR ─────────────────────────────────────────────────────────────
 
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const [uploading,  setUploading] = useState(false)
-  const [uploadMsg,  setUploadMsg] = useState('')
+  const [uploading,   setUploading]  = useState(false)
+  const [uploadMsg,   setUploadMsg]  = useState('')
+  const [uploadWarn,  setUploadWarn] = useState(false)
 
   async function handleRRFile(file: File) {
     if (!selected || !club?.id || !coach?.id) return
     setUploadMsg('')
+    setUploadWarn(false)
     const text = await file.text()
     const rr   = parseRRFile(text)
     if (rr.length < 50) {
@@ -111,21 +116,44 @@ export default function CoachHRV() {
     setUploading(true)
     try {
       const nageurName = `${selected.prenom} ${selected.nom}`
-      const r1 = await fetch('/api/hrv', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rr, nageur: nageurName, historique: selected.entries, clubId: club.id, coachId: coach.id, lang: 'fr' }),
-      })
-      const result = await r1.json()
-      if (!r1.ok) throw new Error(result.error || 'Erreur analyse')
+      const today = new Date().toISOString().slice(0, 10)
+      let fc: number | null = null
+      let rmssd: number | null = null
+      let note: number | null = null
+      let commentaire = ''
+      let date = today
+      let aiOk = false
 
-      const entry: HrvEntry = {
-        date:        result.date       || new Date().toISOString().slice(0, 10),
-        rmssd:       result.rmssd      ?? null,
-        fc:          result.fc         ?? null,
-        note:        result.note       ?? null,
-        source:      'rr',
-        commentaire: result.commentaire || '',
+      try {
+        const r1 = await fetch('/api/hrv', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rr, nageur: nageurName, historique: selected.entries, clubId: club.id, coachId: coach.id, lang: 'fr' }),
+        })
+        const rawText = await r1.text()
+        let result: Record<string, unknown> = {}
+        try { result = JSON.parse(rawText) } catch { /* malformed response */ }
+        if (r1.ok) {
+          fc          = (result.fc          as number) ?? null
+          rmssd       = (result.rmssd       as number) ?? null
+          note        = (result.note        as number) ?? null
+          commentaire = (result.commentaire as string) || ''
+          date        = (result.date        as string) || today
+          aiOk        = !!commentaire
+        }
+      } catch { /* network error — fall through to client fallback */ }
+
+      if (rmssd == null || fc == null) {
+        const m = calcMetricsClient(rr)
+        if (rmssd == null) rmssd = m.rmssd
+        if (fc    == null) fc    = m.fc
       }
+
+      if (!aiOk) {
+        setUploadWarn(true)
+        setUploadMsg('Commentaire IA indisponible — mesure enregistrée.')
+      }
+
+      const entry: HrvEntry = { date, rmssd, fc, note, source: 'rr', commentaire }
 
       await fetch('/api/hrv', {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
@@ -137,7 +165,7 @@ export default function CoachHRV() {
         entries: [...n.entries.filter(e => e.date !== entry.date), entry]
           .sort((a, b) => a.date.localeCompare(b.date)),
       }))
-      showToast('Mesure ajoutée ✓')
+      showToast(aiOk ? 'Mesure ajoutée ✓' : 'Mesure ajoutée (sans IA) ✓')
     } catch (e) {
       setUploadMsg((e as Error).message)
     } finally {
@@ -218,7 +246,6 @@ export default function CoachHRV() {
     : null
 
   const graph30 = sortedAsc.filter(e => e.rmssd != null).slice(-30).map(e => ({ date: e.date, value: e.rmssd! }))
-  const anneauVal = sdToPercent(lastScore?.sdOffset ?? null)
 
   const nWithRmssd = sortedAsc.filter(e => e.rmssd != null).length
   const calibText  = nWithRmssd >= 3 ? 'Profil établi' : `Calibration ${nWithRmssd}/3`
@@ -245,7 +272,12 @@ export default function CoachHRV() {
       {lastEntry ? (
         <div className={styles.card}>
           <div className={styles.cardTop} style={{ color: `var(${lastScore?.colorVar ?? '--hrv-calib'})` }}>
-            <Anneau valeur={anneauVal} couleur="currentColor" taille="lg" label="Forme" />
+            <Anneau
+              valeur={lastEntry.rmssd != null ? Math.min(100, Math.round(lastEntry.rmssd)) : null}
+              couleur="currentColor"
+              taille="lg"
+              label={lastScore?.baselineRmssd != null ? `vs ${lastScore.baselineRmssd} ms` : undefined}
+            />
             <div className={styles.metricsCol}>
               <div
                 className={styles.scoreBadge}
@@ -275,9 +307,6 @@ export default function CoachHRV() {
             {lastEntry.source ? ` · ${lastEntry.source === 'rr' ? 'Export RR' : lastEntry.source}` : ''}
           </div>
           {lastEntry.commentaire && <div className={styles.commentaire}>{lastEntry.commentaire}</div>}
-          {lastScore?.baselineRmssd != null && (
-            <div className={styles.baseline}>Normale : {lastScore.baselineRmssd} ms</div>
-          )}
         </div>
       ) : (
         <div className={styles.empty}>Aucune mesure — importe un fichier RR ci-dessous.</div>
@@ -317,7 +346,7 @@ export default function CoachHRV() {
               if (f) { e.target.value = ''; handleRRFile(f) }
             }}
           />
-          {uploadMsg && <div className={styles.uploadErr}>{uploadMsg}</div>}
+          {uploadMsg && <div className={uploadWarn ? styles.uploadWarn : styles.uploadErr}>{uploadMsg}</div>}
         </>
       )}
 

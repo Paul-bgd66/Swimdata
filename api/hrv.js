@@ -189,8 +189,10 @@ export default async function handler(req) {
   // ── Calcul métriques ──
   const { fc, rmssd } = calcMetrics(validRR);
 
-  // ── Appel Claude (API key côté serveur uniquement) ──
-  let parsed;
+  // ── Appel Claude (toujours optionnel — ne bloque jamais la sauvegarde) ──
+  let claudeNote = null;
+  let claudeCommentaire = '';
+
   try {
     const anthropicRes = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -200,32 +202,36 @@ export default async function handler(req) {
         'anthropic-version': '2023-06-01',
       },
       body: JSON.stringify({
-        model: 'claude-sonnet-4-5',
+        model: 'claude-haiku-4-5-20251001',
         max_tokens: 400,
-        messages: [
-          {
-            role: 'user',
-            content: buildPrompt(nageur, fc, rmssd, validRR.length, historique, lang),
-          },
-        ],
+        messages: [{ role: 'user', content: buildPrompt(nageur, fc, rmssd, validRR.length, historique, lang) }],
       }),
     });
 
-    const data = await anthropicRes.json();
-    let raw = (data.content || []).find((b) => b.type === 'text')?.text || '';
-    raw = raw.replace(/```json|```/g, '').trim();
-    parsed = JSON.parse(raw);
+    if (anthropicRes.ok) {
+      const data = await anthropicRes.json();
+      const raw  = ((data.content || []).find((b) => b.type === 'text')?.text || '').trim();
+      const jsonMatch = raw.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        const parsed   = JSON.parse(jsonMatch[0]);
+        claudeNote     = parsed.note       ?? null;
+        claudeCommentaire = parsed.commentaire || '';
+      }
+    } else {
+      const errText = await anthropicRes.text().catch(() => '');
+      console.warn('[hrv POST] Claude HTTP', anthropicRes.status, errText.slice(0, 200));
+    }
   } catch (err) {
-    return json(null, 502, { error: 'Erreur analyse Claude : ' + err.message });
+    console.warn('[hrv POST] Claude error:', err.message);
   }
 
   const entry = {
     date: new Date().toISOString().slice(0, 10),
-    note: parsed.note,
-    commentaire: parsed.commentaire || '',
+    note: claudeNote,
+    commentaire: claudeCommentaire,
     source: 'rr',
-    fc: parsed.fc || fc,
-    rmssd: parsed.rmssd || rmssd,
+    fc,
+    rmssd,
   };
 
   // ── Sauvegarde Supabase ──

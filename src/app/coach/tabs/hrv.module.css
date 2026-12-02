@@ -162,7 +162,8 @@
 .uploadBtn:hover:not(:disabled) { background: color-mix(in srgb, var(--c1) 18%, transparent); }
 .uploadBtn:disabled { opacity: 0.6; cursor: default; }
 
-.uploadErr { font-size: 0.78rem; color: var(--hrv-low); margin-bottom: 8px; }
+.uploadErr  { font-size: 0.78rem; color: var(--hrv-low);   margin-bottom: 8px; }
+.uploadWarn { font-size: 0.78rem; color: var(--hrv-light); margin-bottom: 8px; }
 
 /* ── History ── */
 .histSection { margin-top: 4px; }
