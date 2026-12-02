@@ -106,9 +106,12 @@ export default async function handler(req) {
     if ('nage_settings'  in body) updates.nage_settings = nage_settings;
 
     if (copyFrom) {
-      const { data: src } = await sb.from('coaches').select('int_settings, nage_settings').eq('id', copyFrom).maybeSingle();
-      if (src?.int_settings)  updates.int_settings  = src.int_settings;
-      if (src?.nage_settings) updates.nage_settings = src.nage_settings;
+      const { data: mine } = await sb.from('coaches').select('invited_by, club_id').eq('id', user.id).maybeSingle();
+      if (!mine || mine.invited_by !== copyFrom) return json(403, { error: 'Forbidden' });
+      const { data: src } = await sb.from('coaches').select('int_settings, nage_settings, club_id').eq('id', copyFrom).maybeSingle();
+      if (!src || src.club_id !== mine.club_id) return json(403, { error: 'Forbidden' });
+      if (src.int_settings)  updates.int_settings  = src.int_settings;
+      if (src.nage_settings) updates.nage_settings = src.nage_settings;
     }
 
     if (Object.keys(updates).length === 0) return json(400, { error: 'Nothing to update' });
