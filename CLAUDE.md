@@ -3,7 +3,7 @@ SaaS de coaching pour clubs de natation. Next.js (App Router, TS) + Supabase + V
 
 ## Migration React (en cours)
 - Côté nageur : terminé (/swimmer).
-- Côté coach (/coach) : faits Coachs, Perfs, Poids, Planning, Nageurs, Séance. Restent Vidéo, Historique, HRV, Tableau de bord, Réglages.
+- Côté coach (/coach) : faits Coachs, Perfs, Poids, Planning, Nageurs, Séance, Vidéo, HRV. Restent Historique, Tableau de bord, Réglages.
 - L'ancien public/index.html reste en place jusqu'à la fin de la migration.
 
 ## Séance
@@ -13,6 +13,7 @@ SaaS de coaching pour clubs de natation. Next.js (App Router, TS) + Supabase + V
 
 ## Règles
 - Uniquement des str_replace ciblés, jamais de réécriture complète de fichier.
+- Pour lire une partie d'un fichier, utiliser l'outil Read (offset/limit), jamais sed/cat/head.
 - Pas de confirm()/alert() natifs : modale custom.
 - Compatible Safari iPhone obligatoire.
 - Composants partagés (Carte, Bouton, Modale, Tiroir) + thème central : aucune couleur ou marge en dur.
