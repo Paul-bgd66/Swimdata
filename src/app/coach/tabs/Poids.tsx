@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useCoach } from '@/lib/coach-context'
 import type { PoidsEntry, Nageur } from '@/lib/types'
 import { fmtDate, todayStr } from '@/lib/helpers'
+import { apiFetch } from '@/lib/api'
 import styles from './poids.module.css'
 
 // ── Chart component (dynamic import, safe SSR) ────────────────────────────────
@@ -104,7 +105,7 @@ export default function Poids() {
 
   useEffect(() => {
     if (!club || !coach) return
-    fetch(`/api/poids?clubId=${encodeURIComponent(club.id)}&coachId=${encodeURIComponent(coach.id)}`)
+    apiFetch(`/api/poids`)
       .then(r => r.ok ? r.json() : [])
       .then((groups: { prenom: string; nom: string; entries: PoidsEntry[] }[]) => {
         if (!Array.isArray(groups)) return
@@ -149,12 +150,10 @@ export default function Poids() {
     setAddErr('')
     setAddLoading(true)
     try {
-      const r = await fetch('/api/poids', {
+      const r = await apiFetch('/api/poids', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          clubId:  club.id,
-          coachId: coach.id,
           entries: [{ prenom: activeNageur.prenom, nom: activeNageur.nom || '', date: addDate, weight: val }],
         }),
       })
@@ -190,14 +189,8 @@ export default function Poids() {
         }))
         setConfirm(null)
         if (!club || !coach) return
-        const q = new URLSearchParams({
-          clubId:  club.id,
-          coachId: coach.id,
-          prenom:  n.prenom,
-          nom:     n.nom || '',
-          date:    entry.date,
-        })
-        fetch('/api/poids?' + q.toString(), { method: 'DELETE' })
+        const q = new URLSearchParams({ prenom: n.prenom, nom: n.nom || '', date: entry.date })
+        apiFetch('/api/poids?' + q.toString(), { method: 'DELETE' })
           .catch(e => console.warn('[deletePoids]', (e as Error).message))
         showToast('Mesure supprimée.')
       },

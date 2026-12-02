@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import styles from './performances.module.css'
+import { apiFetch } from '@/lib/api'
 import { parseTemps, seasonStart, fmtDate, todayStr } from '../lib/helpers'
 import type { Perf, SwimmerMeta } from '../lib/types'
 
@@ -126,8 +127,6 @@ export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, s
         onPerfsChange(next)
         setConfirm(null)
         const q = new URLSearchParams({
-          clubId:    meta.clubId    ?? '',
-          coachId:   meta.coachId   ?? '',
           nageurNom: swimmerNom,
           bassin:    String(p.bassin),
           nage:      p.nage,
@@ -135,7 +134,7 @@ export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, s
           temps:     p.temps,
           date:      p.date,
         })
-        fetch('/api/performances?' + q.toString(), { method: 'DELETE' })
+        apiFetch('/api/performances?' + q.toString(), { method: 'DELETE' })
           .then(r => { if (!r.ok) console.warn('[deletePerf] server', r.status) })
           .catch(e => console.warn('[deletePerf]', (e as Error).message))
       },
@@ -171,12 +170,10 @@ export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, s
     const distance = parseInt(distStr, 10)
     setApLoading(true)
     try {
-      const r = await fetch('/api/performances', {
+      const r = await apiFetch('/api/performances', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          clubId:  meta.clubId,
-          coachId: meta.coachId,
           entries: [{ nageur_nom: swimmerNom, bassin: apBassin, nage, distance, temps: apTemps, date: apDate, note: '' }],
         }),
       })

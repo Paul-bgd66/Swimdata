@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { sb } from '@/lib/supabase'
+import { apiFetch } from '@/lib/api'
 import styles from './coach.module.css'
 import { CoachContext } from '@/lib/coach-context'
 import type { CoachContextValue, CoachInfo, CoachAppearance } from '@/lib/coach-context'
@@ -167,8 +168,8 @@ export default function CoachClient() {
         : null
       if (savedMode === 'indiv') setCoachMode('indiv')
 
-      // Resolve club_id via /api/coaches (service key bypasses RLS)
-      const coachRes = await fetch('/api/coaches?userId=' + encodeURIComponent(user.id))
+      // Résolution du profil coach via JWT (plus de ?userId=)
+      const coachRes = await apiFetch('/api/coaches')
       if (!coachRes.ok) throw new Error('Coach introuvable (statut ' + coachRes.status + ')')
       const coachData = await coachRes.json() as {
         club_id: string; role?: string; dernier_groupe_id?: string | null
@@ -237,10 +238,8 @@ export default function CoachClient() {
       // Parallel: club data + nageurs + groupes
       const [clubRes, nageursRes, groupesRes] = await Promise.all([
         fetch('/api/clubs?id=' + encodeURIComponent(clubId)),
-        fetch('/api/nageurs?coachId=' + encodeURIComponent(user.id) + '&clubId=' + encodeURIComponent(clubId)),
-        fetch('/api/groupes?clubId=' + encodeURIComponent(clubId), {
-          headers: { Authorization: 'Bearer ' + token },
-        }),
+        apiFetch('/api/nageurs'),
+        apiFetch('/api/groupes?clubId=' + encodeURIComponent(clubId)),
       ])
 
       if (!clubRes.ok) throw new Error('Club introuvable (statut ' + clubRes.status + ')')

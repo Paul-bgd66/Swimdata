@@ -12,6 +12,7 @@ import type { SeanceSession, VolumeEntry } from '@/lib/sessionUtils'
 import { formatFr } from '@/lib/dates'
 import { fmtDist } from '@/lib/helpers'
 import { printSession, buildEmailText, downloadHtml, exportSingleSessionXlsx } from '@/lib/seance-export'
+import { apiFetch } from '@/lib/api'
 import styles from './historique.module.css'
 
 type Period = 'all' | 'week' | 'month' | 'season' | 'custom'
@@ -60,7 +61,7 @@ export default function Historique({ onOpenSeance }: HistoriqueProps) {
     setLoading(true)
     const p = new URLSearchParams({ clubId: club.id, coachId: coach.id })
     if (groupeActif) p.set('groupeId', groupeActif.id)
-    fetch('/api/sessions?' + p)
+    apiFetch('/api/sessions?' + p)
       .then(r => r.ok ? r.json() : [])
       .then((data: unknown) => {
         const ss = Array.isArray(data)
@@ -154,12 +155,7 @@ export default function Historique({ onOpenSeance }: HistoriqueProps) {
       onOk: async () => {
         setConfirm(null)
         try {
-          const { data: { session: authSession } } = await (await import('@/lib/supabase')).sb.auth.getSession()
-          const token = authSession?.access_token
-          await fetch(`/api/sessions?clubId=${club!.id}&coachId=${coach!.id}&id=${s.id}`, {
-            method:  'DELETE',
-            headers: token ? { Authorization: 'Bearer ' + token } : {},
-          })
+          await apiFetch(`/api/sessions?id=${s.id}`, { method: 'DELETE' })
           setSessions(prev => prev.filter(x => x.id !== s.id))
           showToast('Séance supprimée.')
         } catch { showToast('Erreur de suppression') }

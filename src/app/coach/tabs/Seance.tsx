@@ -15,6 +15,7 @@ import {
 } from '@/lib/sessionUtils'
 import type { SeanceRow, SeanceSession, VolumeEntry, VolumesMap } from '@/lib/sessionUtils'
 import { generatePrintHTML, buildEmailText, exportSingleSessionXlsx } from '@/lib/seance-export'
+import { apiFetch } from '@/lib/api'
 import styles from './seance.module.css'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -255,7 +256,7 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef, init
     setLoading(true)
     const p = new URLSearchParams({ clubId: club.id, coachId: coach.id })
     if (groupeActif) p.set('groupeId', groupeActif.id)
-    fetch('/api/sessions?' + p)
+    apiFetch('/api/sessions?' + p)
       .then(r => r.ok ? r.json() : [])
       .then((data: unknown) => {
         const sessions = Array.isArray(data)
@@ -405,12 +406,10 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef, init
       groupeId: groupeActif?.id ?? editing.groupeId,
     }
     try {
-      const { data: { session: authSession } } = await (await import('@/lib/supabase')).sb.auth.getSession()
-      const token = authSession?.access_token
-      const res = await fetch('/api/sessions', {
+      const res = await apiFetch('/api/sessions', {
         method:  isNew ? 'POST' : 'PUT',
-        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
-        body:    JSON.stringify({ clubId: club.id, coachId: coach.id, session }),
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ session }),
       })
       if (!res.ok) throw new Error(await res.text())
       const saved = normalizeSession(await res.json())
@@ -438,7 +437,7 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef, init
       onOk: async () => {
         setConfirm(null)
         try {
-          await fetch(`/api/sessions?clubId=${club.id}&coachId=${coach.id}&id=${editing.id}`, { method: 'DELETE' })
+          await apiFetch(`/api/sessions?id=${editing.id}`, { method: 'DELETE' })
           setSessions(prev => prev.filter(s => s.id !== editing.id))
           backToList()
           showToast('Séance supprimée.')
@@ -462,11 +461,9 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef, init
     if (!club || !theme.trim()) return
     const newThemes = [...clubThemes, theme.trim()]
     try {
-      const { data: { session: authSession } } = await (await import('@/lib/supabase')).sb.auth.getSession()
-      const token = authSession?.access_token
-      const res = await fetch('/api/clubs', {
+      const res = await apiFetch('/api/clubs', {
         method:  'PATCH',
-        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+        headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({ id: club.id, session_themes: newThemes }),
       })
       if (!res.ok) throw new Error(await res.text())

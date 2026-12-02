@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useCoach } from '@/lib/coach-context'
+import { apiFetch } from '@/lib/api'
 import { hexBg } from '@/lib/intensites'
 import type { IntKey, IntSettings } from '@/lib/intensites'
 import {
@@ -66,9 +67,9 @@ export default function TableauDeBord({ onOpenSeance }: Props) {
   const load = useCallback(() => {
     if (!club || !coach) return
     setLoading(true)
-    const p = new URLSearchParams({ clubId: club.id, coachId: coach.id })
+    const p = new URLSearchParams()
     if (groupeActif) p.set('groupeId', groupeActif.id)
-    fetch('/api/sessions?' + p)
+    apiFetch('/api/sessions?' + p)
       .then(r => r.ok ? r.json() : [])
       .then((data: unknown) => {
         const ss = Array.isArray(data)

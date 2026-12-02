@@ -7,6 +7,7 @@ import { normName, calcHrvScore, type HrvScoreResult } from '@/lib/hrv'
 import type { HrvEntry } from '@/lib/types'
 import MiniGraphe from '@/components/ui/MiniGraphe'
 import Anneau from '@/components/ui/Anneau'
+import { apiFetch } from '@/lib/api'
 import styles from './hrv.module.css'
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -57,7 +58,7 @@ export default function CoachHRV() {
     if (!club?.id || !coach?.id) return
     setLoading(true)
     try {
-      const r    = await fetch(`/api/hrv?clubId=${encodeURIComponent(club.id)}&coachId=${encodeURIComponent(coach.id)}`)
+      const r    = await apiFetch(`/api/hrv`)
       const rows = r.ok ? (await r.json() as Array<{ nageur_nom: string; historique: HrvEntry[] }>) : []
       setData(nageursFiltres.map(n => {
         const key     = normName(`${n.prenom} ${n.nom}`)
@@ -130,11 +131,10 @@ export default function CoachHRV() {
       const nWithRmssdPre = selected.entries.filter(e => e.rmssd != null).length
 
       try {
-        const r1 = await fetch('/api/hrv', {
+        const r1 = await apiFetch('/api/hrv', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            rr, nageur: nageurName, historique: selected.entries,
-            clubId: club.id, coachId: coach.id, lang: 'fr',
+            rr, nageur: nageurName, historique: selected.entries, lang: 'fr',
             palier:   preScore.sdOffset !== null ? preScore.label : null,
             sdOffset: preScore.sdOffset,
             baseline: preScore.baselineRmssd,
@@ -161,9 +161,9 @@ export default function CoachHRV() {
 
       const entry: HrvEntry = { date, rmssd, fc, note, source: 'rr', commentaire }
 
-      const r2      = await fetch('/api/hrv', {
+      const r2      = await apiFetch('/api/hrv', {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clubId: club.id, coachId: coach.id, entries: [{ nageur_nom: nageurName, ...entry }] }),
+        body: JSON.stringify({ entries: [{ nageur_nom: nageurName, ...entry }] }),
       })
       const r2text  = await r2.text()
       let   r2data: Record<string, unknown> = {}
@@ -201,8 +201,8 @@ export default function CoachHRV() {
     setData(prev => prev.map(n => n.id !== selected.id ? n : {
       ...n, entries: n.entries.filter(x => x.date !== e.date),
     }))
-    const q = new URLSearchParams({ clubId: club.id, coachId: coach.id, nageurNom: `${selected.prenom} ${selected.nom}`, date: e.date })
-    fetch(`/api/hrv?${q}`, { method: 'DELETE' }).catch(err => console.warn('[delHrv]', err))
+    const q = new URLSearchParams({ nageurNom: `${selected.prenom} ${selected.nom}`, date: e.date })
+    apiFetch(`/api/hrv?${q}`, { method: 'DELETE' }).catch(err => console.warn('[delHrv]', err))
   }
 
   // ── History open/close ────────────────────────────────────────────────────

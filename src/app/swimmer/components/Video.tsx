@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import styles from './video.module.css'
+import { apiFetch } from '@/lib/api'
 import { fmtDate, todayStr } from '../lib/helpers'
 import type { VideoEntry, SwimmerMeta } from '../lib/types'
 
@@ -49,12 +50,8 @@ export default function Video({ videos, userId, meta, onVideosChange, showToast 
     if (!v.storage_path) { showToast('Vidéo introuvable'); return }
     setPlayVid(v); setSignedUrl(null); setPlayError(null); setLoadingUrl(true)
     try {
-      const q = new URLSearchParams({
-        clubId:      meta.clubId    ?? '',
-        coachId:     meta.coachId   ?? '',
-        storagePath: v.storage_path,
-      })
-      const r = await fetch('/api/videos?' + q.toString())
+      const q = new URLSearchParams({ storagePath: v.storage_path })
+      const r = await apiFetch('/api/videos?' + q.toString())
       const data = await r.json()
       if (!r.ok || !data.signedUrl) throw new Error(data.error || 'URL indisponible')
       setSignedUrl(data.signedUrl)
@@ -93,13 +90,8 @@ export default function Video({ videos, userId, meta, onVideosChange, showToast 
       const ext = (uploadFile.name.split('.').pop() ?? 'mp4').toLowerCase()
 
       // Step 1 — get signed upload URL
-      const q = new URLSearchParams({
-        clubId:      meta.clubId  ?? '',
-        coachId:     meta.coachId ?? '',
-        videoId, ext,
-        contentType: uploadFile.type || 'video/mp4',
-      })
-      const r1   = await fetch('/api/videos-upload?' + q.toString())
+      const q = new URLSearchParams({ videoId, ext, contentType: uploadFile.type || 'video/mp4' })
+      const r1   = await apiFetch('/api/videos-upload?' + q.toString())
       const d1   = await r1.json()
       if (!r1.ok || !d1.signedUrl) throw new Error(d1.error || 'Signed URL indisponible')
 
@@ -113,7 +105,6 @@ export default function Video({ videos, userId, meta, onVideosChange, showToast 
 
       // Step 3 — save metadata
       const vidMeta = {
-        clubId:        meta.clubId, coachId: meta.coachId,
         swimmerId:     userId,
         swimmerPrenom: meta.firstName ?? '',
         swimmerNom:    meta.lastName  ?? '',
@@ -125,7 +116,7 @@ export default function Video({ videos, userId, meta, onVideosChange, showToast 
         storagePath:   d1.storagePath,
         annotations:   [],
       }
-      const r3 = await fetch('/api/videos', {
+      const r3 = await apiFetch('/api/videos', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(vidMeta),
@@ -164,12 +155,10 @@ export default function Video({ videos, userId, meta, onVideosChange, showToast 
         onVideosChange(videos.filter(x => x.id !== v.id))
         setConfirm(null)
         const q = new URLSearchParams({
-          clubId:      meta.clubId    ?? '',
-          coachId:     meta.coachId   ?? '',
           videoId:     v.id,
           storagePath: v.storage_path ?? '',
         })
-        fetch('/api/videos?' + q.toString(), { method: 'DELETE' })
+        apiFetch('/api/videos?' + q.toString(), { method: 'DELETE' })
           .catch(e => console.warn('[delVideo]', (e as Error).message))
       },
     })

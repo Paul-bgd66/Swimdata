@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@supabase/supabase-js'
+import { apiFetch } from '@/lib/api'
 import Performances from './components/Performances'
 import Sante from './components/Sante'
 import Video from './components/Video'
@@ -127,9 +128,7 @@ export default function SwimmerClient() {
 
       // Check if account was disabled by coach
       try {
-        const r = await fetch('/api/nageurs?self=1', {
-          headers: { Authorization: 'Bearer ' + session.access_token },
-        })
+        const r = await apiFetch('/api/nageurs?self=1')
         if (r.ok) {
           const nd = await r.json() as { active?: boolean }
           if (nd.active === false) {
@@ -174,7 +173,7 @@ export default function SwimmerClient() {
       // Coach int settings (for intensity colors in Historique)
       if (m.coachId) {
         try {
-          const cr = await fetch('/api/coaches?userId=' + encodeURIComponent(m.coachId))
+          const cr = await apiFetch('/api/coaches')
           if (cr.ok) {
             const cd = await cr.json() as { int_settings?: { labels?: Record<string,string>; colors?: Record<string,string> } | null }
             if (cd.int_settings?.colors) setIntColors(cd.int_settings.colors)
@@ -192,22 +191,14 @@ export default function SwimmerClient() {
   }
 
   async function loadAllData(nom: string, m: SwimmerMeta) {
-    if (!m.clubId || !m.coachId) {
-      console.warn('[data] clubId/coachId manquants dans user_metadata')
-      return
-    }
-    const q =
-      'clubId='  + encodeURIComponent(m.clubId) +
-      '&coachId=' + encodeURIComponent(m.coachId)
-
     const uid = await sb.auth.getSession().then(r => r.data.session?.user.id ?? '')
 
     const [perfsRes, hrvRes, poidsRes, videosRes, sessionsRes] = await Promise.allSettled([
-      fetch('/api/performances?' + q).then(r => r.ok ? r.json() : []),
-      fetch('/api/hrv?'          + q).then(r => r.ok ? r.json() : []),
-      fetch('/api/poids?'        + q).then(r => r.ok ? r.json() : []),
-      fetch('/api/videos?'       + q).then(r => r.ok ? r.json() : []),
-      fetch('/api/sessions?'     + q).then(r => r.ok ? r.json() : []),
+      apiFetch('/api/performances').then(r => r.ok ? r.json() : []),
+      apiFetch('/api/hrv').then(r => r.ok ? r.json() : []),
+      apiFetch('/api/poids').then(r => r.ok ? r.json() : []),
+      apiFetch('/api/videos').then(r => r.ok ? r.json() : []),
+      apiFetch('/api/sessions').then(r => r.ok ? r.json() : []),
     ])
 
     // ── performances — .concat() guard ──────────────────────────────────────

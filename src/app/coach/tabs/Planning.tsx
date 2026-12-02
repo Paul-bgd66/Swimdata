@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { useCoach } from '@/lib/coach-context'
 import { INTS_DEFAULT, ICOLORS_DEFAULT, ILABELS_DEFAULT } from '@/lib/constants'
 import { localDateStr } from '@/lib/helpers'
+import { apiFetch } from '@/lib/api'
 import styles from './planning.module.css'
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -169,7 +170,7 @@ export default function Planning({ onOpenSeance }: PlanningProps) {
 
   useEffect(() => {
     if (!club || !coach) return
-    fetch(`/api/planning?clubId=${encodeURIComponent(club.id)}&coachId=${encodeURIComponent(coach.id)}`)
+    apiFetch(`/api/planning`)
       .then(r => r.ok ? r.json() : { weeks: [] })
       .then((data: { weeks?: PlanWeek[] }) => {
         const ws = (data.weeks ?? []).slice().sort((a, b) => a.startDate.localeCompare(b.startDate))
@@ -199,10 +200,10 @@ export default function Planning({ onOpenSeance }: PlanningProps) {
       days: Object.fromEntries(DAYS.map(d => [d, { slots: [] }])),
     }
     setWeeks(prev => [...prev, week])
-    fetch('/api/planning', {
+    apiFetch('/api/planning', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ clubId: club.id, coachId: coach.id, weeks: [week] }),
+      body: JSON.stringify({ weeks: [week] }),
     }).catch(e => console.warn('[addWeek]', e))
     showToast('Semaine ajoutée ✓')
   }
@@ -219,7 +220,7 @@ export default function Planning({ onOpenSeance }: PlanningProps) {
         )
         setConfirm(null)
         if (!club || !coach) return
-        fetch('/api/planning?' + new URLSearchParams({ clubId: club.id, coachId: coach.id, weekId: id }), { method: 'DELETE' })
+        apiFetch('/api/planning?' + new URLSearchParams({ weekId: id }), { method: 'DELETE' })
           .catch(e => console.warn('[deleteWeek]', e))
         showToast('Semaine supprimée.')
       },
@@ -254,10 +255,10 @@ export default function Planning({ onOpenSeance }: PlanningProps) {
       const slots = [...(w.days[slotMod.day]?.slots ?? [])] as (PlanSlot | null | undefined)[]
       slots[slotMod.slotIdx] = newSlot
       const updated: PlanWeek = { ...w, days: { ...w.days, [slotMod.day]: { slots } } }
-      fetch('/api/planning', {
+      apiFetch('/api/planning', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clubId: club.id, coachId: coach.id, weeks: [updated] }),
+        body: JSON.stringify({ weeks: [updated] }),
       }).catch(e => console.warn('[saveSlot]', e))
       return updated
     }))
@@ -274,10 +275,10 @@ export default function Planning({ onOpenSeance }: PlanningProps) {
       const slots = [...(w.days[slotMod.day]?.slots ?? [])] as (PlanSlot | null | undefined)[]
       slots.splice(slotMod.slotIdx, 1)
       const updated: PlanWeek = { ...w, days: { ...w.days, [slotMod.day]: { slots } } }
-      fetch('/api/planning', {
+      apiFetch('/api/planning', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clubId: club.id, coachId: coach.id, weeks: [updated] }),
+        body: JSON.stringify({ weeks: [updated] }),
       }).catch(e => console.warn('[deleteSlot]', e))
       return updated
     }))

@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { useCoach } from '@/lib/coach-context'
+import { apiFetch } from '@/lib/api'
 import type { Coach } from '@/lib/types'
 import styles from './coachs.module.css'
 
@@ -18,7 +19,7 @@ export default function Coachs() {
 
   useEffect(() => {
     if (!club) return
-    fetch('/api/coaches?clubId=' + encodeURIComponent(club.id))
+    apiFetch('/api/coaches?clubId=' + encodeURIComponent(club.id))
       .then(r => r.ok ? r.json() : [])
       .then((data: Coach[]) => {
         setCoaches(Array.isArray(data) ? data.filter(c => c.id !== coach?.id) : [])
@@ -33,10 +34,10 @@ export default function Coachs() {
     setSending(true)
     setFeedback(null)
     try {
-      const res = await fetch('/api/invite', {
+      const res = await apiFetch('/api/invite', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: inviteEmail.trim(), role: 'coach', clubId: club.id, invitedBy: coach.id }),
+        body: JSON.stringify({ email: inviteEmail.trim(), role: 'coach' }),
       })
       const json = await res.json() as { error?: string }
       if (!res.ok) throw new Error(json.error || 'Erreur ' + res.status)

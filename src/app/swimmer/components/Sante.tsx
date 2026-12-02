@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import styles from './sante.module.css'
+import { apiFetch } from '@/lib/api'
 import { fmtDate, todayStr } from '../lib/helpers'
 import type { HrvEntry, PoidsEntry, SwimmerMeta } from '../lib/types'
 
@@ -149,11 +150,10 @@ export default function Sante({
   async function persistHrv(rmssd: number, source: string) {
     setHrvLoading(true)
     try {
-      const r = await fetch('/api/hrv', {
+      const r = await apiFetch('/api/hrv', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          clubId: meta.clubId, coachId: meta.coachId,
           entries: [{ nageur_nom: swimmerNom, date: hrvDate, rmssd, source, commentaire: '' }],
         }),
       })
@@ -194,12 +194,10 @@ export default function Sante({
         onHrvChange(hrv.filter(h => h.date !== entry.date))
         setConfirm(null)
         const q = new URLSearchParams({
-          clubId:    meta.clubId    ?? '',
-          coachId:   meta.coachId   ?? '',
           nageurNom: swimmerNom,
           date:      entry.date,
         })
-        fetch('/api/hrv?' + q.toString(), { method: 'DELETE' })
+        apiFetch('/api/hrv?' + q.toString(), { method: 'DELETE' })
           .then(r => { if (!r.ok) console.warn('[deleteHrv] server', r.status) })
           .catch(e => console.warn('[deleteHrv]', (e as Error).message))
       },
@@ -215,11 +213,10 @@ export default function Sante({
     }
     setPoidsLoading(true); setPoidsMsg(null)
     try {
-      const r = await fetch('/api/poids', {
+      const r = await apiFetch('/api/poids', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          clubId: meta.clubId, coachId: meta.coachId,
           entries: [{
             prenom: meta.firstName ?? '', nom: meta.lastName ?? '',
             date: poidsDate, weight: val,

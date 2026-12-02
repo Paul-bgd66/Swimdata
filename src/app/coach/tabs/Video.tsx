@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useCoach } from '@/lib/coach-context'
-import { sb } from '@/lib/supabase'
 import { fmtDate, todayStr } from '@/lib/helpers'
+import { apiFetch } from '@/lib/api'
 import { fetchSignedVideoUrl, getSignedUploadUrl, uploadToStorage } from '@/lib/videoUtils'
 import type { VideoAnnotation } from '@/lib/types'
 import styles from './video.module.css'
@@ -54,8 +54,7 @@ export default function CoachVideo() {
     if (!club?.id || !coach?.id) return
     setLoading(true)
     try {
-      const q = new URLSearchParams({ clubId: club.id, coachId: coach.id })
-      const r = await fetch('/api/videos?' + q)
+      const r = await apiFetch('/api/videos')
       if (!r.ok) throw new Error('Erreur chargement')
       const data = await r.json() as Array<{ id: string; prenom: string; nom: string; videos: any[] }>
       const m: Record<string, VidItem[]> = {}
@@ -102,12 +101,10 @@ export default function CoachVideo() {
   async function patchVideo(videoId: string, patch: Partial<{ title: string; notes: string; annotations: VideoAnnotation[] }>) {
     if (!club?.id || !coach?.id) return
     try {
-      const { data: { session } } = await sb.auth.getSession()
-      if (!session) return
-      await fetch('/api/videos', {
+      await apiFetch('/api/videos', {
         method:  'PATCH',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token },
-        body:    JSON.stringify({ clubId: club.id, coachId: coach.id, videoId, ...patch }),
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ videoId, ...patch }),
       })
     } catch (e) { console.warn('[patchVideo]', e) }
   }
@@ -137,16 +134,15 @@ export default function CoachVideo() {
       const ext = (uploadFile.name.split('.').pop() ?? 'mp4').toLowerCase()
 
       const { signedUrl: uploadUrl, storagePath } = await getSignedUploadUrl({
-        clubId: club.id, coachId: coach.id, videoId, ext, contentType: uploadFile.type || 'video/mp4',
+        videoId, ext, contentType: uploadFile.type || 'video/mp4',
       })
       await uploadToStorage(uploadUrl, uploadFile)
 
       const title = uploadTitle || uploadFile.name.replace(/\.[^.]+$/, '')
-      const r3 = await fetch('/api/videos', {
+      const r3 = await apiFetch('/api/videos', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          clubId: club.id, coachId: coach.id,
           swimmerId:     activeId,
           swimmerPrenom: activeNageur.prenom,
           swimmerNom:    activeNageur.nom,
@@ -181,8 +177,8 @@ export default function CoachVideo() {
     if (!confirmVid || !activeId || !club?.id || !coach?.id) return
     const v = confirmVid; setConfirmVid(null)
     setVidMap(prev => ({ ...prev, [activeId]: (prev[activeId] ?? []).filter(x => x.id !== v.id) }))
-    const q = new URLSearchParams({ clubId: club.id, coachId: coach.id, videoId: v.id, storagePath: v.storage_path })
-    fetch('/api/videos?' + q, { method: 'DELETE' }).catch(e => console.warn('[delVideo]', e))
+    const q = new URLSearchParams({ videoId: v.id, storagePath: v.storage_path })
+    apiFetch('/api/videos?' + q, { method: 'DELETE' }).catch(e => console.warn('[delVideo]', e))
   }
 
   // ── Play modal ────────────────────────────────────────────────────────────
@@ -200,7 +196,7 @@ export default function CoachVideo() {
     if (seekTo !== undefined) seekAfter.current = seekTo
     setPlayVid(v); setSignedUrl(null); setPlayError(null); setLoadingUrl(true); setCurTime(0)
     try {
-      const url = await fetchSignedVideoUrl({ clubId: club.id, coachId: coach.id, storagePath: v.storage_path })
+      const url = await fetchSignedVideoUrl({ storagePath: v.storage_path })
       setSignedUrl(url)
     } catch (e) {
       setPlayError((e as Error).message)

@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { useCoach } from '@/lib/coach-context'
 import type { Perf, Nageur } from '@/lib/types'
 import { parseTemps, seasonStart, fmtDate, todayStr } from '@/lib/helpers'
+import { apiFetch } from '@/lib/api'
 import styles from './perfs.module.css'
 
 const EPREUVES_25 = [
@@ -67,7 +68,7 @@ export default function Perfs() {
 
   useEffect(() => {
     if (!club || !coach) return
-    fetch(`/api/performances?clubId=${encodeURIComponent(club.id)}&coachId=${encodeURIComponent(coach.id)}`)
+    apiFetch(`/api/performances`)
       .then(r => r.ok ? r.json() : [])
       .then((groups: { nageur_nom: string; performances: Perf[] }[]) => {
         if (!Array.isArray(groups)) return
@@ -117,8 +118,6 @@ export default function Perfs() {
         setConfirm(null)
         if (!club || !coach) return
         const q = new URLSearchParams({
-          clubId:    club.id,
-          coachId:   coach.id,
           nageurNom: nagNom(n),
           bassin:    String(p.bassin),
           nage:      p.nage,
@@ -126,7 +125,7 @@ export default function Perfs() {
           temps:     p.temps,
           date:      p.date,
         })
-        fetch('/api/performances?' + q.toString(), { method: 'DELETE' })
+        apiFetch('/api/performances?' + q.toString(), { method: 'DELETE' })
           .catch(e => console.warn('[deletePerf]', (e as Error).message))
         showToast('Performance supprimée.')
       },
@@ -157,12 +156,10 @@ export default function Perfs() {
     const key = nom.toLowerCase()
     setApLoading(true)
     try {
-      const r = await fetch('/api/performances', {
+      const r = await apiFetch('/api/performances', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          clubId:  club.id,
-          coachId: coach.id,
           entries: [{ nageur_nom: nom, bassin, nage, distance, temps: apTemps.trim(), date: apDate, note: apNote }],
         }),
       })

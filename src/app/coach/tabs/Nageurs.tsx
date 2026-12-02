@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useCoach } from '@/lib/coach-context'
-import { getToken } from '@/lib/supabase'
+import { apiFetch } from '@/lib/api'
 import type { Nageur, HrvEntry, PoidsEntry, Perf, Groupe } from '@/lib/types'
 import Anneau from '@/components/ui/Anneau'
 import Tiroir from '@/components/ui/Tiroir'
@@ -154,12 +154,11 @@ export default function Nageurs() {
     if (!club || !coach) return
     setLoadingData(true)
     const name = `${n.prenom} ${n.nom}`
-    const qs   = `clubId=${encodeURIComponent(club.id)}&coachId=${encodeURIComponent(coach.id)}`
     try {
       const [hRes, pRes, perfRes] = await Promise.all([
-        fetch(`/api/hrv?${qs}`),
-        fetch(`/api/poids?${qs}`),
-        fetch(`/api/performances?${qs}`),
+        apiFetch(`/api/hrv`),
+        apiFetch(`/api/poids`),
+        apiFetch(`/api/performances`),
       ])
       if (hRes.ok) {
         const all = await hRes.json() as HrvRow[]
@@ -187,10 +186,9 @@ export default function Nageurs() {
     updateNageurGroupeId(nageurId, groupeId)
     if (selected?.id === nageurId) setSelected(s => s ? { ...s, groupe_id: groupeId } : s)
     try {
-      const token = await getToken()
-      const res = await fetch('/api/nageurs', {
+      const res = await apiFetch('/api/nageurs', {
         method:  'PATCH',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({ id: nageurId, groupeId }),
       })
       const data = await res.json() as { error?: string }
@@ -207,10 +205,9 @@ export default function Nageurs() {
     if (!selected || !editPrenom.trim() || !editNom.trim()) return
     setEditSaving(true); setEditErr('')
     try {
-      const token = await getToken()
-      const res = await fetch('/api/nageurs', {
+      const res = await apiFetch('/api/nageurs', {
         method:  'PATCH',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({ id: selected.id, prenom: editPrenom.trim(), nom: editNom.trim() }),
       })
       const data = await res.json() as { error?: string }
@@ -230,10 +227,8 @@ export default function Nageurs() {
     if (!selected) return
     setDeleting(true)
     try {
-      const token = await getToken()
-      const res = await fetch(`/api/nageurs?id=${encodeURIComponent(selected.id)}`, {
+      const res = await apiFetch(`/api/nageurs?id=${encodeURIComponent(selected.id)}`, {
         method:  'DELETE',
-        headers: { Authorization: 'Bearer ' + token },
       })
       if (!res.ok) {
         const data = await res.json() as { error?: string }
@@ -255,14 +250,12 @@ export default function Nageurs() {
     setSwimSend(true); setSwimFb(null)
     try {
       const groupeId = sousGroupeActif?.id ?? groupeActif?.id ?? undefined
-      const res = await fetch('/api/invite', {
+      const res = await apiFetch('/api/invite', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({
           email:     swimEmail.trim(),
           role:      'swimmer',
-          coachId:   coach.id,
-          clubId:    club.id,
           firstName: swimFirst.trim(),
           lastName:  swimLast.trim(),
           groupeId,
