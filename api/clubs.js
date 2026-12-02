@@ -42,22 +42,7 @@ export default async function handler(req) {
   }
 
   if (req.method === 'POST') {
-    let body;
-    try { body = await req.json(); } catch { return json(400, { error: 'Invalid JSON' }); }
-    const { name, passwordHash } = body;
-    if (!name || !passwordHash) return json(400, { error: 'name and passwordHash required' });
-
-    const { data, error } = await supabase()
-      .from('clubs')
-      .select('id, name, short_name, color1, color2, theme, email, logo_url, password_hash')
-      .ilike('name', name.trim())
-      .single();
-
-    if (error) return json(error.code === 'PGRST116' ? 404 : 500, { error: error.message });
-    if (data.password_hash !== passwordHash) return json(401, { error: 'Mot de passe incorrect.' });
-
-    const { password_hash: _, ...safe } = data;
-    return json(200, safe);
+    return json(410, { error: 'Authentification par mot de passe supprimée. Utilisez le lien d\'invitation par email.' });
   }
 
   if (req.method === 'PATCH') {

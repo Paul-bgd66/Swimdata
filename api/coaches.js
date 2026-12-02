@@ -73,23 +73,7 @@ export default async function handler(req) {
   }
 
   if (req.method === 'POST') {
-    let body;
-    try { body = await req.json(); } catch { return json(400, { error: 'Invalid JSON' }); }
-    const { clubId, initials, passwordHash } = body;
-    if (!clubId || !initials || !passwordHash) return json(400, { error: 'clubId, initials and passwordHash required' });
-
-    const { data, error } = await supabase()
-      .from('coaches')
-      .select('id, club_id, name, firstname, lastname, email, initials, color, has_pin, role, visitor_mode, password_hash')
-      .eq('club_id', clubId)
-      .ilike('initials', initials.trim())
-      .single();
-
-    if (error) return json(error.code === 'PGRST116' ? 404 : 500, { error: error.message });
-    if (!data.has_pin || data.password_hash !== passwordHash) return json(401, { error: 'Code PIN incorrect.' });
-
-    const { password_hash: _, ...safe } = data;
-    return json(200, safe);
+    return json(410, { error: 'Authentification PIN supprimée. Utilisez le lien d\'invitation par email.' });
   }
 
   // ── PATCH — coachId déduit du JWT ────────────────────────────────────────
