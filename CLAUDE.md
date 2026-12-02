@@ -3,7 +3,7 @@ SaaS de coaching pour clubs de natation. Next.js (App Router, TS) + Supabase + V
 
 ## Migration React (en cours)
 - Côté nageur : terminé (/swimmer).
-- Côté coach (/coach) : faits Coachs, Perfs, Poids, Planning, Nageurs, Séance, Vidéo, HRV, Historique, Tableau de bord, Réglages. Migration terminée.
+- Côté coach (/coach) : migration terminée (Réglages, invitations, apparence personnelle) — mergée dans main le 2 déc. 2026.
 - L'ancien public/index.html reste en place jusqu'à la fin de la migration.
 
 ## Séance
