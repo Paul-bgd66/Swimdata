@@ -18,6 +18,7 @@ import Seance        from './tabs/Seance'
 import Historique    from './tabs/Historique'
 import TableauDeBord from './tabs/TableauDeBord'
 import CoachVideo    from './tabs/Video'
+import CoachHRV      from './tabs/HRV'
 import GroupeSelect from './GroupeSelect'
 import SubGroupeFilter from './components/SubGroupeFilter'
 import type { SeanceSession } from '@/lib/sessionUtils'
@@ -352,6 +353,8 @@ export default function CoachClient() {
                   />
                 ) : activeTab === 'video' ? (
                   <CoachVideo />
+                ) : activeTab === 'hrv' ? (
+                  <CoachHRV />
                 ) : activeTab === 'swimmers' ? (
                   <Nageurs />
                 ) : activeTab === 'coachs' ? (

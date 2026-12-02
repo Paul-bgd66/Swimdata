@@ -83,6 +83,7 @@ export interface VideoEntry {
 export interface HrvEntry {
   date: string
   rmssd: number | null
+  fc?: number | null
   note?: number | null
   source?: string
   commentaire?: string
