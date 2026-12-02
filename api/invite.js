@@ -69,8 +69,12 @@ export default async function handler(req) {
       await sb.from('coaches').insert({ id: userId, ...coachPatch, email, club_id: clubId, role: 'coach' });
       newCoachId = userId;
     }
-    // Sync coachId in auth metadata so first-login resolves the correct coaches row
-    await sb.auth.admin.updateUserById(userId, { user_metadata: { coachId: newCoachId } });
+    // Sync coachId in auth metadata without overwriting existing fields
+    const { data: { user: invitedUser } } = await sb.auth.admin.getUserById(userId);
+    const existingMeta = invitedUser?.user_metadata ?? {};
+    await sb.auth.admin.updateUserById(userId, {
+      user_metadata: { ...existingMeta, coachId: newCoachId, clubId, role: 'coach' },
+    });
   }
 
   // Insert dans la table swimmers (uniquement pour le rôle swimmer)
