@@ -76,7 +76,9 @@ const _TIME_SRC = [
   String.raw`\d+\s*h\b`,                                                  // 1h
 ].join('|')
 
-const _NUM_OR_TIME = `(?:${_TIME_SRC}|\\d+)`
+// Bare digits: only consume when NOT immediately followed by an NxM multiplier (x/X/×).
+// This prevents stripping the multiplier out of "recuperation 4x50" → leaves "4x50" intact.
+const _NUM_OR_TIME = `(?:${_TIME_SRC}|\\d+(?!\\s*[xX×]))`
 
 // Long rest words — always strip following value (normalized, no accents)
 const _LONG_REST = [
@@ -147,7 +149,7 @@ export function parseDistFromDesc(desc: string): number {
   s = s.replace(_REST_STRIP_RE, ' ')
 
   // 3. Strip velocity/pace annotations (départ → depart after NFD normalisation)
-  s = s.replace(/\b(?:vitesse|allure|all|vit|depart|dep)\s*\d+(?:\s*[+\-]\s*\d+)?/gi, '')
+  s = s.replace(/\b(?:vitesse|allure|all|vit|depart|dep)\s*\d+(?!\s*[xX×])(?:\s*[+\-]\s*\d+)?/gi, '')
   s = s.replace(/(?:^|\s)[vV]\s*\d+(?:\s*[+\-]\s*\d+)?/g, ' ')
 
   // 3b. Strip split-annotation pairs e.g. "25 vite 25 souple", "1 rapide / 1 easy"
@@ -215,12 +217,15 @@ export function detectInt(
   if (!desc || !desc.trim()) return null
 
   // Custom labels take priority (only if label was renamed)
+  // Both label and desc are NFD-normalised so accented chars match unaccented input.
   if (customLabels) {
+    const norm  = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '')
+    const dNorm = norm(desc)
     for (const k of INT_KEYS) {
       const label = customLabels[k]
       if (label && label !== k) {
-        const esc = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-        if (new RegExp('\\b' + esc + '\\b', 'i').test(desc)) return k
+        const esc = norm(label).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        if (new RegExp('\\b' + esc + '\\b', 'i').test(dNorm)) return k
       }
     }
   }

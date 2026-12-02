@@ -52,6 +52,32 @@ ok('"ANC\\n8x50\\n4x25" → 500 ANC:500',
 ok('"AEC2\\n4x100\\nANP 4x25\\n200" → 700 AEC2:600 ANP:100',
    pb('AEC2\n4x100\nANP 4x25\n200'), { dist: 700, ints: { AEC2: 600, ANP: 100 } })
 
+// ── Custom labels (detectInt / parseBlock) ────────────────────────────────────
+import { INT_LABELS as IL2 } from '../src/lib/intensites'
+
+function pbL(desc: string, labels: Partial<Record<IntKey, string>>) {
+  const { dist, ints } = parseBlock(desc, { labels })
+  const f = Object.fromEntries(INT_KEYS.filter(k => ints[k]).map(k => [k, ints[k]])) as Partial<Record<IntKey, number>>
+  return { dist, ints: f }
+}
+
+const labVit: Partial<Record<IntKey, string>> = { ...IL2, ANC: 'Vitesse' }
+ok('custom "Vitesse 4x50" → ANC 200',         pbL('Vitesse 4x50', labVit),         { dist: 200, ints: { ANC: 200 } })
+ok('custom title "Vitesse\\n4x50" → ANC 200', pbL('Vitesse\n4x50', labVit),        { dist: 200, ints: { ANC: 200 } })
+ok('case-insensitive "vitesse 4x50" → ANC',   pbL('vitesse 4x50', labVit),         { dist: 200, ints: { ANC: 200 } })
+ok('original "ANC" still works with custom',  pbL('ANC 4x50',    labVit),          { dist: 200, ints: { ANC: 200 } })
+
+// No false positive: "Vit" must not match inside "Revitalisation"
+const labVit2: Partial<Record<IntKey, string>> = { ...IL2, ANC: 'Vit' }
+ok('no false positive "Revitalisation 4x50"', pbL('Revitalisation 4x50', labVit2), { dist: 200, ints: { AEC1: 200 } })
+
+// Accent normalization: accented label matches unaccented input and vice-versa
+// (labels conflicting with rest/velocity words — e.g. "Récupération" — are tested as title lines only)
+const labAcc: Partial<Record<IntKey, string>> = { ...IL2, AEP: 'Énergie' }
+ok('accent: "energie 4x50" (unaccented) → AEP',  pbL('energie 4x50', labAcc),   { dist: 200, ints: { AEP: 200 } })
+ok('accent: "Énergie 4x50" (accented) → AEP',    pbL('Énergie 4x50', labAcc),   { dist: 200, ints: { AEP: 200 } })
+ok('accent: title "Énergie\\n4x50" → AEP',        pbL('Énergie\n4x50', labAcc),  { dist: 200, ints: { AEP: 200 } })
+
 // ── Volume by sous-groupe ─────────────────────────────────────────────────────
 import { INT_LABELS, INT_KEYS as IK, INT_COLORS, loadIntSettings } from '../src/lib/intensites'
 import type { IntSettings } from '../src/lib/intensites'
