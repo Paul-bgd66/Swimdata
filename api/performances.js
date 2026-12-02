@@ -5,6 +5,10 @@
 import { createClient } from '@supabase/supabase-js';
 import { resolveAuth } from './_auth.js';
 
+function normName(s) {
+  return (s || '').trim().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').toLowerCase();
+}
+
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS',
@@ -30,23 +34,24 @@ export default async function handler(req) {
 
   // ── GET ──────────────────────────────────────────────────────────
   if (req.method === 'GET') {
-    let q = supabase
+    const { data, error } = await supabase
       .from('performances')
       .select('nageur_nom, bassin, nage, distance, temps, date, note')
       .eq('club_id', clubId)
-      .eq('coach_id', coachId);
-    // Nageur : limité à ses propres lignes
-    if (auth.kind === 'nageur') {
-      q = q.ilike('nageur_nom', auth.normName.replace(/%/g, '').replace(/_/g, '\\_'));
-    }
-    const { data, error } = await q.order('date', { ascending: false });
+      .eq('coach_id', coachId)
+      .order('date', { ascending: false });
     if (error) {
       console.error('[performances GET] supabase error', JSON.stringify(error));
       return json(null, 500, { error: error.message });
     }
 
+    // Nageur : filtre post-fetch avec normName (gère les accents)
+    const rows = auth.kind === 'nageur'
+      ? (data || []).filter(row => normName(row.nageur_nom) === auth.normName)
+      : (data || []);
+
     const map = {};
-    (data || []).forEach((row) => {
+    rows.forEach((row) => {
       const key = row.nageur_nom.trim().toLowerCase();
       if (!map[key]) map[key] = { nageur_nom: row.nageur_nom, performances: [] };
       map[key].performances.push({
@@ -101,8 +106,8 @@ export default async function handler(req) {
     const date      = url.searchParams.get('date');
     if (!nageurNom||!bassin||!nage||!distance||!temps||!date)
       return json(null, 400, { error: 'All fields required' });
-    // Nageur : vérifie que la ligne lui appartient
-    if (auth.kind === 'nageur' && nageurNom.trim().toLowerCase() !== auth.normName)
+    // Nageur : vérifie que la ligne lui appartient (normName gère les accents)
+    if (auth.kind === 'nageur' && normName(nageurNom) !== auth.normName)
       return json(null, 403, { error: 'Non autorisé' });
     const { error } = await supabase.from('performances').delete()
       .eq('club_id', clubId).eq('coach_id', coachId)

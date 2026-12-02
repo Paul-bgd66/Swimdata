@@ -52,8 +52,10 @@ export default async function handler(req) {
       .select('id, swimmer_id, swimmer_prenom, swimmer_nom, name, title, date, type, mime, notes, storage_path, annotations')
       .eq('club_id', clubId)
       .eq('coach_id', coachId);
-    // Nageur : limité à ses propres vidéos
-    if (auth.kind === 'nageur') q = q.eq('swimmer_id', auth.nageurId);
+    // Nageur : accepte nageurId et userId (données historiques peuvent avoir soit l'un soit l'autre)
+    if (auth.kind === 'nageur') {
+      q = q.or(`swimmer_id.eq.${auth.nageurId},swimmer_id.eq.${auth.userId}`);
+    }
     const { data, error } = await q.order('date', { ascending: false });
     if (error) {
       console.error('[videos GET]', JSON.stringify(error));
@@ -79,16 +81,16 @@ export default async function handler(req) {
     try { body = await req.json(); } catch { return json(null, 400, { error: 'Invalid JSON' }); }
     const { swimmerId, swimmerPrenom, swimmerNom,
             videoId, name, title, date, type, mime, notes, storagePath, annotations } = body;
-    if (!swimmerId || !videoId || !storagePath) {
-      return json(null, 400, { error: 'swimmerId, videoId, storagePath required' });
+    if (!videoId || !storagePath) {
+      return json(null, 400, { error: 'videoId, storagePath required' });
     }
-    // Nageur : vérifie qu'il uploade pour lui-même
-    if (auth.kind === 'nageur' && swimmerId !== auth.nageurId)
-      return json(null, 403, { error: 'Non autorisé' });
+    // Nageur : force swimmer_id sur son propre nageurId (ne pas faire confiance au client)
+    const effectiveSwimmerId = auth.kind === 'nageur' ? auth.nageurId : swimmerId;
+    if (!effectiveSwimmerId) return json(null, 400, { error: 'swimmerId required' });
 
     const { error } = await sb.from('videos').insert({
       id: videoId, club_id: clubId, coach_id: coachId,
-      swimmer_id: swimmerId, swimmer_prenom: swimmerPrenom || '', swimmer_nom: swimmerNom || '',
+      swimmer_id: effectiveSwimmerId, swimmer_prenom: swimmerPrenom || '', swimmer_nom: swimmerNom || '',
       name: name || title || '', title: title || name || '',
       date: date || new Date().toISOString().slice(0, 10),
       type: type || 'coach', mime: mime || '', notes: notes || '',

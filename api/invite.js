@@ -33,10 +33,8 @@ export default async function handler(req) {
   let body;
   try { body = await req.json(); } catch { return json(400, { error: 'Invalid JSON' }); }
 
-  const { email, role, coachId, clubId, firstName, lastName, groupeId, invitedBy } = body || {};
+  const { email, role, firstName, lastName, groupeId } = body || {};
 
-  // Le clubId de l'invitation doit correspondre au club du manager
-  if (clubId && clubId !== auth.clubId) return json(403, { error: 'Club non autorisé' });
   if (!email) return json(400, { error: 'Email requis' });
 
   const _role = role === 'coach' ? 'coach' : 'swimmer';
@@ -53,8 +51,8 @@ export default async function handler(req) {
 
   const meta = {
     role: _role,
-    coachId: coachId || '',
-    clubId: clubId || '',
+    coachId: auth.coachId,
+    clubId:  auth.clubId,
     firstName: firstName || '',
     lastName: lastName || '',
     name: _name,
@@ -73,12 +71,11 @@ export default async function handler(req) {
   const userId = data?.user?.id;
 
   // Backfill/create coaches row for the INVITED coach (never the inviter's row)
-  if (_role === 'coach' && userId && clubId) {
-    const coachPatch = { user_id: userId, name: _name };
-    if (invitedBy) coachPatch.invited_by = invitedBy;
+  if (_role === 'coach' && userId) {
+    const coachPatch = { user_id: userId, name: _name, invited_by: auth.coachId };
 
     const { data: existing } = await sb.from('coaches')
-      .select('id').eq('email', email).eq('club_id', clubId).maybeSingle();
+      .select('id').eq('email', email).eq('club_id', auth.clubId).maybeSingle();
 
     let newCoachId;
     if (existing) {
@@ -87,7 +84,7 @@ export default async function handler(req) {
       newCoachId = existing.id;
     } else {
       // Insert new row; coaches.id = auth UUID for PATCH/GET handler compatibility
-      const { error: insertErr } = await sb.from('coaches').insert({ id: userId, ...coachPatch, email, club_id: clubId, role: 'coach' });
+      const { error: insertErr } = await sb.from('coaches').insert({ id: userId, ...coachPatch, email, club_id: auth.clubId, role: 'coach' });
       if (insertErr) return json(500, { error: 'Création du coach échouée : ' + insertErr.message });
       newCoachId = userId;
     }
@@ -95,7 +92,7 @@ export default async function handler(req) {
     const { data: { user: invitedUser } } = await sb.auth.admin.getUserById(userId);
     const existingMeta = invitedUser?.user_metadata ?? {};
     await sb.auth.admin.updateUserById(userId, {
-      user_metadata: { ...existingMeta, coachId: newCoachId, clubId, role: 'coach' },
+      user_metadata: { ...existingMeta, coachId: newCoachId, clubId: auth.clubId, role: 'coach' },
     });
   }
 
@@ -103,8 +100,8 @@ export default async function handler(req) {
   if (_role === 'swimmer' && userId) {
     const { error: insertErr } = await sb.from('nageurs').insert({
       id:        userId,
-      coach_id:  coachId   || null,
-      club_id:   clubId    || null,
+      coach_id:  auth.coachId,
+      club_id:   auth.clubId,
       groupe_id: groupeId  || null,
       prenom:    firstName || '',
       nom:       lastName  || '',

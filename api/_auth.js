@@ -37,6 +37,7 @@ export async function resolveAuth(req) {
 
   if (nagRow?.club_id) {
     const fullNom = [nagRow.prenom, nagRow.nom].filter(Boolean).join(' ')
+    const normName = fullNom.trim().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').toLowerCase()
     return {
       kind: 'nageur',
       userId: user.id,
@@ -45,7 +46,7 @@ export async function resolveAuth(req) {
       clubId: nagRow.club_id,
       prenom: nagRow.prenom,
       nom: nagRow.nom || '',
-      normName: fullNom.trim().toLowerCase(),
+      normName,
     }
   }
 
