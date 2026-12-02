@@ -256,8 +256,23 @@ export default async function handler(req) {
     rmssd,
   };
 
-  // La sauvegarde Supabase est faite côté client via PUT (upsert).
-  // Le POST est compute-only : métriques + commentaire Claude.
+  // ── Sauvegarde Supabase ──
+  // index.html utilise le POST comme seul chemin de sauvegarde (pas de PUT après).
+  // L'appli React fait ensuite un PUT redondant mais idempotent — pas de problème.
+  if (clubId && coachId) {
+    try {
+      const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
+      const { error: dbErr } = await supabase.from('hrv').upsert({
+        club_id: clubId, coach_id: coachId, nageur_nom: nageur,
+        date: entry.date, note: entry.note, fc: entry.fc,
+        rmssd: entry.rmssd, commentaire: entry.commentaire, source: entry.source,
+      }, { onConflict: 'club_id,coach_id,nageur_nom,date' });
+      if (dbErr) console.error('[hrv POST] upsert error:', dbErr.message);
+    } catch (err) {
+      console.error('[hrv POST] supabase error:', err.message);
+    }
+  }
+
   return json(null, 200, entry);
 }
 

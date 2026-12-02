@@ -77,7 +77,12 @@ export default function CoachClient() {
 
   const [status,    setStatus]    = useState<'loading' | 'group_select' | 'ready' | 'error'>('loading')
   const [errorMsg,  setErrorMsg]  = useState('')
-  const [activeTab, setActiveTab] = useState<Tab>('seance')
+  const [activeTab, setActiveTabState] = useState<Tab>('seance')
+
+  const setActiveTab = useCallback((tab: Tab) => {
+    window.history.pushState(null, '', '#' + tab)
+    setActiveTabState(tab)
+  }, [])
 
   const [club,            setClub]            = useState<Club | null>(null)
   const [coach,           setCoach]           = useState<CoachInfo | null>(null)
@@ -98,6 +103,22 @@ export default function CoachClient() {
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => { init() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Lecture du hash à l'ouverture (Cmd+R, Safari recharge, lien direct)
+  useEffect(() => {
+    const hash = window.location.hash.slice(1)
+    if (TABS.some(tb => tb.id === hash)) setActiveTabState(hash as Tab)
+  }, [])
+
+  // Bouton retour/avant du navigateur
+  useEffect(() => {
+    function onPopState() {
+      const hash = window.location.hash.slice(1)
+      setActiveTabState(TABS.some(tb => tb.id === hash) ? hash as Tab : 'seance')
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
 
   async function init() {
     try {
