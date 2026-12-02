@@ -51,6 +51,7 @@ export default function GroupeSelect() {
   const [nageurGids, setNageurGids] = useState<Record<string, string | null>>({})
   const [saving,     setSaving]     = useState(false)
 
+  const firstName = coach?.name?.split(' ')[0] || ''
   const racine    = groupes.filter(g => !g.parentId)
   const sousGrMap = groupes.reduce<Record<string, Groupe[]>>((acc, g) => {
     if (g.parentId) {
@@ -191,8 +192,21 @@ export default function GroupeSelect() {
     <div className={styles.root}>
       <div className={styles.title}>Mes groupes</div>
 
-      {racine.length === 0 && (
-        <p className={styles.muted}>Aucun groupe. Créez votre premier groupe ci-dessous.</p>
+      {racine.length === 0 && creating === false && (
+        <div className={styles.welcome}>
+          <div className={styles.welcomeTitle}>
+            Bienvenue{firstName ? ' ' + firstName : ''} !
+          </div>
+          <p className={styles.welcomeText}>
+            Crée ton premier groupe pour commencer à planifier tes séances.
+          </p>
+          <button
+            className={styles.primaryBtn}
+            onClick={() => { setCreating({ parentId: null }); setNewNom(''); setNewCouleur(COLOR_PALETTE[0]) }}
+          >
+            + Créer mon premier groupe
+          </button>
+        </div>
       )}
 
       {racine.map(g => (
@@ -302,11 +316,11 @@ export default function GroupeSelect() {
           </div>
           <ColorPicker value={newCouleur} onChange={setNewCouleur} />
         </div>
-      ) : (
+      ) : racine.length > 0 ? (
         <button className={styles.addGroupBtn} onClick={() => { setCreating({ parentId: null }); setNewNom(''); setNewCouleur(COLOR_PALETTE[0]) }}>
           + Nouveau groupe
         </button>
-      )}
+      ) : null}
 
       {errMsg && <p className={styles.errMsg}>{errMsg}</p>}
 

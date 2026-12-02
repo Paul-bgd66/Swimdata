@@ -34,7 +34,7 @@ export default async function handler(req) {
     // Résolution club_id depuis l'UUID auth ou l'email du coach (service key → contourne RLS)
     if (userId || email) {
       const sb = supabase();
-      let q = sb.from('coaches').select('id, club_id, role, dernier_groupe_id, user_id, int_settings, nage_settings, invited_by');
+      let q = sb.from('coaches').select('id, club_id, role, dernier_groupe_id, user_id, int_settings, nage_settings, invited_by, firstname, lastname, name');
       q = userId ? q.or(`id.eq.${userId},user_id.eq.${userId}`) : q.eq('email', email);
       const { data, error } = await q.maybeSingle();
       if (error) return json(500, { error: error.message });
@@ -53,6 +53,9 @@ export default async function handler(req) {
         club_id: data.club_id, role: data.role, dernier_groupe_id: data.dernier_groupe_id,
         int_settings: data.int_settings, nage_settings: data.nage_settings,
         invited_by: data.invited_by, invited_by_name,
+        firstname: data.firstname ?? null,
+        lastname: data.lastname ?? null,
+        name: data.name ?? null,
       });
     }
 

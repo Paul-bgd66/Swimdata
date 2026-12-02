@@ -108,6 +108,11 @@ export default function CoachClient() {
   const [intSettings,  setIntSettings]  = useState<IntSettings>(() => parseIntSettings(null, '', ''))
   const [nageSettings, setNageSettings] = useState<NageSettings>(() => parseNageSettings(null, '', ''))
   const [inviteModal,  setInviteModal]  = useState<{ name: string; fromId: string } | null>(null)
+  const [nameModal,      setNameModal]      = useState(false)
+  const [coachHasName,   setCoachHasName]   = useState(true)
+  const [nameDraftFirst, setNameDraftFirst] = useState('')
+  const [nameDraftLast,  setNameDraftLast]  = useState('')
+  const [nameSaving,     setNameSaving]     = useState(false)
 
   useEffect(() => { init() }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -164,9 +169,26 @@ export default function CoachClient() {
         nage_settings?: Record<string, unknown> | null
         invited_by?: string | null
         invited_by_name?: string | null
+        firstname?: string | null
+        lastname?: string | null
+        name?: string | null
       }
       const clubId = coachData.club_id
       if (!clubId) throw new Error('Aucun club associé à ce compte coach.')
+
+      // Update name from DB (priority: DB firstname/lastname > user_metadata)
+      const dbName = coachData.firstname
+        ? (coachData.firstname + (coachData.lastname ? ' ' + coachData.lastname : '')).trim()
+        : (coachData.name || null)
+      if (dbName) setCoach(prev => prev ? { ...prev, name: dbName } : prev)
+
+      // Track whether coach has a proper firstname in DB
+      const hasDbName = !!coachData.firstname
+      setCoachHasName(hasDbName)
+      if (!hasDbName) {
+        setNameDraftFirst(m.firstName?.split(' ')[0] ?? '')
+        setNameDraftLast(m.lastName ?? '')
+      }
 
       // Parse int/nage settings
       const parsedInt  = parseIntSettings(coachData.int_settings  ?? null, clubId, user.id)
@@ -178,6 +200,7 @@ export default function CoachClient() {
         if (coachData.invited_by) {
           // Let the user decide: copy from inviter or use migrated defaults
           setInviteModal({ name: coachData.invited_by_name || 'Un coach', fromId: coachData.invited_by })
+          // name modal triggered after invite modal is dismissed (handleInviteChoice)
         } else {
           // Silent migration from localStorage → Supabase
           fetch('/api/coaches', {
@@ -188,7 +211,10 @@ export default function CoachClient() {
               nage_settings: { enabled: parsedNage.enabled, list: parsedNage.list },
             }),
           }).catch(() => {})
+          if (!hasDbName) setNameModal(true)
         }
+      } else {
+        if (!hasDbName) setNameModal(true)
       }
 
       // Use coaches-table role (authoritative) over user_metadata.role
@@ -311,6 +337,30 @@ export default function CoachClient() {
         }),
       }).catch(() => {})
     }
+    if (!coachHasName) setNameModal(true)
+  }
+
+  async function saveCoachName() {
+    const first = nameDraftFirst.trim()
+    if (!first) return
+    setNameSaving(true)
+    try {
+      const { data: { session: s } } = await sb.auth.getSession()
+      if (!s) return
+      const last = nameDraftLast.trim()
+      const name = (first + (last ? ' ' + last : '')).trim()
+      await fetch('/api/coaches', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.access_token },
+        body: JSON.stringify({ firstname: first, lastname: last || null, name }),
+      })
+      await sb.auth.updateUser({ data: { firstName: first, lastName: last || '' } })
+      setCoach(prev => prev ? { ...prev, name } : prev)
+      setCoachHasName(true)
+      setNameModal(false)
+    } finally {
+      setNameSaving(false)
+    }
   }
 
   const showToast = useCallback((msg: string) => {
@@ -416,7 +466,7 @@ export default function CoachClient() {
         {/* ── Main ── */}
         <main className={styles.main}>
           <div className={styles.inner}>
-            {status === 'group_select' ? (
+            {status === 'group_select' && activeTab !== 'settings' && activeTab !== 'coachs' ? (
               <GroupeSelect />
             ) : (
               <>
@@ -481,6 +531,38 @@ export default function CoachClient() {
         <div className={`${styles.toast} ${toast ? styles.toastVisible : ''}`}>
           {toast}
         </div>
+
+        {/* ── Name modal (obligatoire si firstname absent) ── */}
+        <Modale open={nameModal} onClose={() => {}} title="Comment t'appelles-tu ?">
+          <p style={{ fontSize: '0.88rem', color: 'var(--muted)', marginBottom: 16, lineHeight: 1.5 }}>
+            Indique ton prénom et ton nom pour personnaliser ton espace.
+          </p>
+          <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase' as const, letterSpacing: '0.5px', marginBottom: 4 }}>Prénom *</label>
+          <input
+            type="text" autoFocus
+            value={nameDraftFirst}
+            onChange={e => setNameDraftFirst(e.target.value)}
+            onKeyDown={e => e.key === 'Enter' && saveCoachName()}
+            style={{ display: 'block', width: '100%', marginBottom: 12, padding: '8px 12px', border: '1px solid var(--border)', borderRadius: 8, background: 'var(--bg)', color: 'var(--text)', fontSize: '0.88rem', fontFamily: 'inherit', boxSizing: 'border-box' as const, outline: 'none' }}
+            placeholder="Prénom"
+          />
+          <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase' as const, letterSpacing: '0.5px', marginBottom: 4 }}>Nom</label>
+          <input
+            type="text"
+            value={nameDraftLast}
+            onChange={e => setNameDraftLast(e.target.value)}
+            onKeyDown={e => e.key === 'Enter' && saveCoachName()}
+            style={{ display: 'block', width: '100%', marginBottom: 20, padding: '8px 12px', border: '1px solid var(--border)', borderRadius: 8, background: 'var(--bg)', color: 'var(--text)', fontSize: '0.88rem', fontFamily: 'inherit', boxSizing: 'border-box' as const, outline: 'none' }}
+            placeholder="Nom"
+          />
+          <button
+            onClick={saveCoachName}
+            disabled={!nameDraftFirst.trim() || nameSaving}
+            style={{ width: '100%', padding: 10, background: 'var(--c1)', border: 'none', borderRadius: 8, color: '#fff', fontSize: '0.88rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: !nameDraftFirst.trim() || nameSaving ? 0.6 : 1 }}
+          >
+            {nameSaving ? 'Enregistrement…' : 'Enregistrer'}
+          </button>
+        </Modale>
 
         {/* ── Invite modal ── */}
         <Modale open={inviteModal !== null} onClose={() => handleInviteChoice(false)} title="Réglages d'intensités">
