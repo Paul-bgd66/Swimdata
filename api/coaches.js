@@ -35,7 +35,7 @@ export default async function handler(req) {
     if (userId || email) {
       const sb = supabase();
       let q = sb.from('coaches').select('id, club_id, role, dernier_groupe_id, user_id, int_settings, nage_settings, invited_by');
-      q = userId ? q.eq('id', userId) : q.eq('email', email);
+      q = userId ? q.or(`id.eq.${userId},user_id.eq.${userId}`) : q.eq('email', email);
       const { data, error } = await q.maybeSingle();
       if (error) return json(500, { error: error.message });
       if (!data || !data.club_id) return json(404, { error: 'Coach not found' });
@@ -98,15 +98,19 @@ export default async function handler(req) {
 
     let body;
     try { body = await req.json(); } catch { return json(400, { error: 'Invalid JSON' }); }
-    const { dernierGroupeId, int_settings, nage_settings, copyFrom } = body;
+    const { dernierGroupeId, int_settings, nage_settings, copyFrom, firstname, lastname, name } = body;
 
     const updates = {};
     if ('dernierGroupeId' in body) updates.dernier_groupe_id = dernierGroupeId || null;
     if ('int_settings'   in body) updates.int_settings  = int_settings;
     if ('nage_settings'  in body) updates.nage_settings = nage_settings;
+    if ('firstname'      in body) updates.firstname = firstname || null;
+    if ('lastname'       in body) updates.lastname  = lastname  || null;
+    if ('name'           in body) updates.name      = name      || null;
 
     if (copyFrom) {
-      const { data: mine } = await sb.from('coaches').select('invited_by, club_id').eq('id', user.id).maybeSingle();
+      const { data: mine } = await sb.from('coaches').select('invited_by, club_id')
+        .or(`id.eq.${user.id},user_id.eq.${user.id}`).maybeSingle();
       if (!mine || mine.invited_by !== copyFrom) return json(403, { error: 'Forbidden' });
       const { data: src } = await sb.from('coaches').select('int_settings, nage_settings, club_id').eq('id', copyFrom).maybeSingle();
       if (!src || src.club_id !== mine.club_id) return json(403, { error: 'Forbidden' });
@@ -117,7 +121,7 @@ export default async function handler(req) {
     if (Object.keys(updates).length === 0) return json(400, { error: 'Nothing to update' });
 
     const { data: updated, error } = await sb.from('coaches')
-      .update(updates).eq('id', user.id)
+      .update(updates).or(`id.eq.${user.id},user_id.eq.${user.id}`)
       .select('int_settings, nage_settings').maybeSingle();
 
     if (error) return json(500, { error: error.message });

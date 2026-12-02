@@ -38,6 +38,8 @@ export default function LoginClient() {
   const [forgotEmail, setForgotEmail] = useState('')
   const [forgotMsg, setForgotMsg]     = useState<{ text: string; ok: boolean } | null>(null)
 
+  const [inviteFirstName, setInviteFirstName] = useState('')
+  const [inviteLastName, setInviteLastName]   = useState('')
   const [invitePassword, setInvitePassword]   = useState('')
   const [invitePassword2, setInvitePassword2] = useState('')
   const [inviteMsg, setInviteMsg]             = useState<{ text: string; ok: boolean } | null>(null)
@@ -136,11 +138,11 @@ export default function LoginClient() {
     setForgotOpen(false)
   }
 
-  function showWelcomeAndRedirect() {
-    const firstName = pkceUser?.user_metadata?.firstName ?? ''
-    setSuccessMsg('Bienvenue' + (firstName ? ' ' + firstName : '') + ' ! Ton compte est prêt.')
+  function showWelcomeAndRedirect(role?: string, firstName?: string) {
+    const name = firstName || pkceUser?.user_metadata?.firstName || ''
+    setSuccessMsg('Bienvenue' + (name ? ' ' + name : '') + ' ! Votre compte est prêt.')
     setState('success')
-    setTimeout(() => router.push('/swimmer'), 2000)
+    setTimeout(() => router.push(role === 'coach' ? '/coach' : '/swimmer'), 2000)
   }
 
   // ── actions ─────────────────────────────────────────────────────
@@ -167,7 +169,7 @@ export default function LoginClient() {
         }
       } catch { /* non-fatal */ }
     }
-    router.push(role === 'swimmer' ? '/swimmer' : '/index.html')
+    router.push(role === 'swimmer' ? '/swimmer' : '/coach')
   }
 
   async function submitSignup() {
@@ -198,13 +200,35 @@ export default function LoginClient() {
     if (invitePassword.length < 6) { setInviteMsg({ text: 'Minimum 6 caractères.', ok: false }); return }
     if (invitePassword !== invitePassword2) { setInviteMsg({ text: 'Les mots de passe ne correspondent pas.', ok: false }); return }
     setInviteLoading(true); setInviteMsg(null)
-    const { error } = await sb.auth.updateUser({ password: invitePassword, data: { passwordSet: true } })
+
+    const isCoachInvite = flowType === 'invite' && pkceUser?.user_metadata?.role === 'coach'
+    const updateData: Record<string, unknown> = { passwordSet: true }
+    if (isCoachInvite && inviteFirstName) updateData.firstName = inviteFirstName
+    if (isCoachInvite && inviteLastName)  updateData.lastName  = inviteLastName
+
+    const { error } = await sb.auth.updateUser({ password: invitePassword, data: updateData })
     setInviteLoading(false)
     if (error) { setInviteMsg({ text: error.message, ok: false }); return }
-    if (flowType === 'recovery') {
-      // Redirect based on role — coaches land on /index.html, swimmers on /swimmer
+
+    if (isCoachInvite) {
+      if (inviteFirstName || inviteLastName) {
+        const { data: { session } } = await sb.auth.getSession()
+        if (session?.access_token) {
+          const coachName = (inviteFirstName + ' ' + inviteLastName).trim()
+            || pkceUser?.user_metadata?.name
+            || pkceUser?.email?.split('@')[0]
+            || ''
+          await fetch('/api/coaches', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token },
+            body: JSON.stringify({ firstname: inviteFirstName || null, lastname: inviteLastName || null, name: coachName }),
+          }).catch(() => {})
+        }
+      }
+      showWelcomeAndRedirect('coach', inviteFirstName)
+    } else if (flowType === 'recovery') {
       const role = pkceUser?.user_metadata?.role
-      router.push(role === 'swimmer' ? '/swimmer' : '/index.html')
+      router.push(role === 'swimmer' ? '/swimmer' : '/coach')
     } else {
       showWelcomeAndRedirect()
     }
@@ -325,6 +349,16 @@ export default function LoginClient() {
             </p>
             {pkceUser?.email && (
               <p className={styles.inviteEmail}>{pkceUser.email}</p>
+            )}
+            {flowType === 'invite' && pkceUser?.user_metadata?.role === 'coach' && (
+              <>
+                <label className={styles.fieldLabel}>Prénom</label>
+                <input type="text" className={styles.input} placeholder="Prénom" autoComplete="given-name"
+                  value={inviteFirstName} onChange={e => setInviteFirstName(e.target.value)} />
+                <label className={styles.fieldLabel}>Nom</label>
+                <input type="text" className={styles.input} placeholder="Nom" autoComplete="family-name"
+                  value={inviteLastName} onChange={e => setInviteLastName(e.target.value)} />
+              </>
             )}
             <label className={styles.fieldLabel}>Mot de passe</label>
             <input type="password" className={styles.input} placeholder="Minimum 6 caractères" autoComplete="new-password"

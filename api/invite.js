@@ -38,15 +38,26 @@ export default async function handler(req) {
     process.env.SUPABASE_SERVICE_KEY
   );
 
+  const _name = (firstName && lastName)
+    ? (firstName.trim() + ' ' + lastName.trim())
+    : (firstName?.trim() || email.split('@')[0])
+
   const meta = {
     role: _role,
     coachId: coachId || '',
     clubId: clubId || '',
     firstName: firstName || '',
     lastName: lastName || '',
+    name: _name,
   };
 
-  const { data, error } = await sb.auth.admin.inviteUserByEmail(email, { data: meta });
+  const reqOrigin = req.headers.get('origin') ?? ''
+  const redirectTo = reqOrigin ? reqOrigin + '/login' : undefined
+
+  const { data, error } = await sb.auth.admin.inviteUserByEmail(email, {
+    data: meta,
+    ...(redirectTo ? { redirectTo } : {}),
+  });
 
   if (error) return json(400, { error: error.message });
 
@@ -54,7 +65,7 @@ export default async function handler(req) {
 
   // Backfill/create coaches row for the INVITED coach (never the inviter's row)
   if (_role === 'coach' && userId && clubId) {
-    const coachPatch = { user_id: userId };
+    const coachPatch = { user_id: userId, name: _name };
     if (invitedBy) coachPatch.invited_by = invitedBy;
 
     const { data: existing } = await sb.from('coaches')
@@ -62,11 +73,13 @@ export default async function handler(req) {
 
     let newCoachId;
     if (existing) {
-      await sb.from('coaches').update(coachPatch).eq('id', existing.id);
+      const { error: updateErr } = await sb.from('coaches').update(coachPatch).eq('id', existing.id);
+      if (updateErr) return json(500, { error: 'Mise à jour du coach échouée : ' + updateErr.message });
       newCoachId = existing.id;
     } else {
       // Insert new row; coaches.id = auth UUID for PATCH/GET handler compatibility
-      await sb.from('coaches').insert({ id: userId, ...coachPatch, email, club_id: clubId, role: 'coach' });
+      const { error: insertErr } = await sb.from('coaches').insert({ id: userId, ...coachPatch, email, club_id: clubId, role: 'coach' });
+      if (insertErr) return json(500, { error: 'Création du coach échouée : ' + insertErr.message });
       newCoachId = userId;
     }
     // Sync coachId in auth metadata without overwriting existing fields
