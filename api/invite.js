@@ -52,11 +52,25 @@ export default async function handler(req) {
 
   const userId = data?.user?.id;
 
-  // Backfill user_id + invited_by in coaches table
-  if (_role === 'coach' && userId && coachId) {
-    const patch = { user_id: userId };
-    if (invitedBy) patch.invited_by = invitedBy;
-    await sb.from('coaches').update(patch).eq('id', coachId);
+  // Backfill/create coaches row for the INVITED coach (never the inviter's row)
+  if (_role === 'coach' && userId && clubId) {
+    const coachPatch = { user_id: userId };
+    if (invitedBy) coachPatch.invited_by = invitedBy;
+
+    const { data: existing } = await sb.from('coaches')
+      .select('id').eq('email', email).eq('club_id', clubId).maybeSingle();
+
+    let newCoachId;
+    if (existing) {
+      await sb.from('coaches').update(coachPatch).eq('id', existing.id);
+      newCoachId = existing.id;
+    } else {
+      // Insert new row; coaches.id = auth UUID for PATCH/GET handler compatibility
+      await sb.from('coaches').insert({ id: userId, ...coachPatch, email, club_id: clubId, role: 'coach' });
+      newCoachId = userId;
+    }
+    // Sync coachId in auth metadata so first-login resolves the correct coaches row
+    await sb.auth.admin.updateUserById(userId, { user_metadata: { coachId: newCoachId } });
   }
 
   // Insert dans la table swimmers (uniquement pour le rôle swimmer)

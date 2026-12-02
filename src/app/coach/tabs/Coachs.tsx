@@ -36,7 +36,7 @@ export default function Coachs() {
       const res = await fetch('/api/invite', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: inviteEmail.trim(), role: 'coach', coachId: coach.id, clubId: club.id, invitedBy: coach.id }),
+        body: JSON.stringify({ email: inviteEmail.trim(), role: 'coach', clubId: club.id, invitedBy: coach.id }),
       })
       const json = await res.json() as { error?: string }
       if (!res.ok) throw new Error(json.error || 'Erreur ' + res.status)
