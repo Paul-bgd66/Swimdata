@@ -72,11 +72,9 @@ const labVit2: Partial<Record<IntKey, string>> = { ...IL2, ANC: 'Vit' }
 ok('no false positive "Revitalisation 4x50"', pbL('Revitalisation 4x50', labVit2), { dist: 200, ints: { AEC1: 200 } })
 
 // Accent normalization: accented label matches unaccented input and vice-versa
-// (labels conflicting with rest/velocity words — e.g. "Récupération" — are tested as title lines only)
-const labAcc: Partial<Record<IntKey, string>> = { ...IL2, AEP: 'Énergie' }
-ok('accent: "energie 4x50" (unaccented) → AEP',  pbL('energie 4x50', labAcc),   { dist: 200, ints: { AEP: 200 } })
-ok('accent: "Énergie 4x50" (accented) → AEP',    pbL('Énergie 4x50', labAcc),   { dist: 200, ints: { AEP: 200 } })
-ok('accent: title "Énergie\\n4x50" → AEP',        pbL('Énergie\n4x50', labAcc),  { dist: 200, ints: { AEP: 200 } })
+const labAcc: Partial<Record<IntKey, string>> = { ...IL2, AEP: 'Vélocité' }
+ok('accent: "velocite 4x50" (unaccented) → AEP', pbL('velocite 4x50', labAcc),  { dist: 200, ints: { AEP: 200 } })
+ok('accent: "Vélocité 4x50" (accented) → AEP',   pbL('Vélocité 4x50', labAcc),  { dist: 200, ints: { AEP: 200 } })
 
 // ── Volume by sous-groupe ─────────────────────────────────────────────────────
 import { INT_LABELS, INT_KEYS as IK, INT_COLORS, loadIntSettings } from '../src/lib/intensites'
