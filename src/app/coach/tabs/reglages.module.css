@@ -63,6 +63,42 @@
   background: none;
 }
 
+/* ── Swatch + hidden input (cross-browser/Safari) ── */
+.colorSwatch {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  border: 1.5px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.colorSwatchLg {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.colorInput {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  padding: 0;
+  border: none;
+}
+
+.rowDimmed { opacity: 0.42; }
+
 .colorDot {
   width: 14px;
   height: 14px;

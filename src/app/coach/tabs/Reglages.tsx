@@ -166,30 +166,45 @@ export default function Reglages() {
         </div>
 
         <div className={styles.list}>
-          {intDraft.keys.map((k, idx) => (
-            <div key={k} className={styles.row}>
-              <div className={styles.arrows}>
-                <button className={styles.arrowBtn} onClick={() => intMove(idx, -1)} disabled={idx === 0} aria-label="Monter">▲</button>
-                <button className={styles.arrowBtn} onClick={() => intMove(idx, 1)}  disabled={idx === intDraft.keys.length - 1} aria-label="Descendre">▼</button>
+          {INT_KEYS.map(k => {
+            const activeIdx = intDraft.keys.indexOf(k)
+            const isActive  = activeIdx !== -1
+            return (
+              <div key={k} className={`${styles.row} ${!isActive ? styles.rowDimmed : ''}`}>
+                <div className={styles.arrows}>
+                  <button className={styles.arrowBtn} onClick={() => intMove(activeIdx, -1)} disabled={!isActive || activeIdx === 0} aria-label="Monter">▲</button>
+                  <button className={styles.arrowBtn} onClick={() => intMove(activeIdx, 1)}  disabled={!isActive || activeIdx === intDraft.keys.length - 1} aria-label="Descendre">▼</button>
+                </div>
+                <div className={styles.colorSwatch} style={{ background: intDraft.colors[k] ?? '#cccccc' }}>
+                  <input
+                    type="color"
+                    value={intDraft.colors[k] ?? '#cccccc'}
+                    onChange={e => setIntDraft(prev => ({ ...prev, colors: { ...prev.colors, [k]: e.target.value } }))}
+                    className={styles.colorInput}
+                    title="Couleur"
+                  />
+                </div>
+                <span className={styles.keyTag}>{k}</span>
+                <input
+                  type="text"
+                  value={intDraft.labels[k] ?? k}
+                  onChange={e => setIntDraft(prev => ({ ...prev, labels: { ...prev.labels, [k]: e.target.value } }))}
+                  className={styles.nameInput}
+                  placeholder={k}
+                  maxLength={20}
+                />
+                <button
+                  className={`${styles.toggleBtn} ${isActive ? styles.toggleOn : ''}`}
+                  onClick={() => isActive
+                    ? setIntDraft(prev => ({ ...prev, keys: prev.keys.filter(x => x !== k) }))
+                    : setIntDraft(prev => ({ ...prev, keys: [...prev.keys, k] }))
+                  }
+                  disabled={isActive && intDraft.keys.length <= 1}
+                  aria-label={isActive ? 'Masquer' : 'Afficher'}
+                >{isActive ? 'ON' : 'OFF'}</button>
               </div>
-              <input
-                type="color"
-                value={intDraft.colors[k] ?? '#cccccc'}
-                onChange={e => setIntDraft(prev => ({ ...prev, colors: { ...prev.colors, [k]: e.target.value } }))}
-                className={styles.colorPicker}
-                title="Couleur"
-              />
-              <span className={styles.keyTag}>{k}</span>
-              <input
-                type="text"
-                value={intDraft.labels[k] ?? k}
-                onChange={e => setIntDraft(prev => ({ ...prev, labels: { ...prev.labels, [k]: e.target.value } }))}
-                className={styles.nameInput}
-                placeholder={k}
-                maxLength={20}
-              />
-            </div>
-          ))}
+            )
+          })}
         </div>
 
         <button className={styles.saveBtn} onClick={saveInt} disabled={savingInt}>
@@ -291,21 +306,15 @@ export default function Reglages() {
         <div className={styles.colorRow}>
           <label className={styles.colorLabel}>
             <span>Couleur 1</span>
-            <input
-              type="color"
-              value={color1 || '#1560bd'}
-              onChange={e => { setColor1(e.target.value); setThemeKey('') }}
-              className={styles.colorPicker}
-            />
+            <div className={styles.colorSwatchLg} style={{ background: color1 || '#1560bd' }}>
+              <input type="color" value={color1 || '#1560bd'} onChange={e => { setColor1(e.target.value); setThemeKey('') }} className={styles.colorInput} />
+            </div>
           </label>
           <label className={styles.colorLabel}>
             <span>Couleur 2</span>
-            <input
-              type="color"
-              value={color2 || '#f5c400'}
-              onChange={e => { setColor2(e.target.value); setThemeKey('') }}
-              className={styles.colorPicker}
-            />
+            <div className={styles.colorSwatchLg} style={{ background: color2 || '#f5c400' }}>
+              <input type="color" value={color2 || '#f5c400'} onChange={e => { setColor2(e.target.value); setThemeKey('') }} className={styles.colorInput} />
+            </div>
           </label>
         </div>
 
