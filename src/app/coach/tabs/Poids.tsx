@@ -227,7 +227,7 @@ export default function Poids() {
             <button
               key={n.id}
               className={`${styles.chip} ${activeId === n.id ? styles.chipActive : ''}`}
-              style={activeId === n.id ? { borderColor: colors.c1, background: colors.c1 } : {}}
+              style={activeId === n.id ? { borderColor: colors.c1, background: colors.ca } : {}}
               onClick={() => setActiveId(n.id)}
             >
               {nagNom(n)}{last ? ` · ${last.weight} kg` : ''}
@@ -285,7 +285,7 @@ export default function Poids() {
               />
               <button
                 className={styles.addBtn}
-                style={{ background: colors.c1 }}
+                style={{ background: colors.ca }}
                 onClick={handleAdd}
                 disabled={addLoading}
               >

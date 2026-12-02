@@ -15,7 +15,7 @@ export interface CoachContextValue {
   club:               Club | null
   coach:              CoachInfo | null
   nageurs:            Nageur[]
-  colors:             { c1: string; c2: string }
+  colors:             { c1: string; c2: string; ca: string }
   theme:              string
   lang:               string
   coachMode:          'club' | 'indiv'

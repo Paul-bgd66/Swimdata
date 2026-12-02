@@ -20,7 +20,7 @@
 
 .primary {
   border: none;
-  background: var(--c1);
+  background: var(--ca);
   color: #fff;
 }
 .primary:hover:not(:disabled) { opacity: 0.85; }

@@ -74,7 +74,7 @@ export default function Coachs() {
             <li key={c.id} className={styles.card}>
               <span
                 className={styles.avatar}
-                style={{ background: c.color || colors.c1 }}
+                style={{ background: c.color || colors.ca }}
               >
                 {initials(c)}
               </span>
@@ -108,7 +108,7 @@ export default function Coachs() {
               className={styles.btn}
               type="submit"
               disabled={sending || !inviteEmail.trim()}
-              style={{ background: colors.c1 }}
+              style={{ background: colors.ca }}
             >
               {sending ? '…' : 'Inviter'}
             </button>

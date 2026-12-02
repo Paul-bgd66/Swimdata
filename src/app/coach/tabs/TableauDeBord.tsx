@@ -371,7 +371,7 @@ export default function TableauDeBord({ onOpenSeance }: Props) {
         {(Object.keys(PERIOD_LABELS) as Period[]).map(p => (
           <button key={p} type="button"
             className={`${styles.periodBtn} ${period === p ? styles.periodActive : ''}`}
-            style={period === p ? { background: colors.c1, color: '#fff', borderColor: colors.c1 } : {}}
+            style={period === p ? { background: colors.ca, color: '#fff', borderColor: colors.c1 } : {}}
             onClick={() => setPeriod(p)}>
             {PERIOD_LABELS[p]}
           </button>

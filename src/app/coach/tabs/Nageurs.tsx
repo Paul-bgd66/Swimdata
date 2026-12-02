@@ -357,7 +357,7 @@ export default function Nageurs() {
             <Carte key={n.id} onClick={() => openDrawer(n)} className={styles.swimCard}>
               <div
                 className={styles.cardAvatar}
-                style={{ background: avatarColor(n, groupes, colors.c1) }}
+                style={{ background: avatarColor(n, groupes, colors.ca) }}
               >
                 {initials(n)}
               </div>
@@ -391,7 +391,7 @@ export default function Nageurs() {
         <div className={styles.inviteRow}>
           <input className={styles.input} type="email" placeholder="Adresse e-mail" value={swimEmail}
             onChange={e => setSwimEmail(e.target.value)} required disabled={swimSend} />
-          <Bouton variante="primary" couleur={colors.c1} type="submit"
+          <Bouton variante="primary" couleur={colors.ca} type="submit"
             disabled={swimSend || !swimEmail.trim()}>
             {swimSend ? '…' : 'Inviter'}
           </Bouton>

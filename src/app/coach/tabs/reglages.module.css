@@ -182,7 +182,7 @@
 .saveBtn {
   display: block;
   width: 100%;
-  background: var(--c1);
+  background: var(--ca);
   color: #fff;
   border: none;
   border-radius: 8px;

@@ -558,7 +558,7 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef, init
   if (view === 'list') return (
     <div className={styles.root}>
       <div className={styles.listHeader}>
-        <button className={styles.newBtn} style={{ background: colors.c1 }} onClick={() => openNew()} type="button">
+        <button className={styles.newBtn} style={{ background: colors.ca }} onClick={() => openNew()} type="button">
           + Nouvelle séance
         </button>
       </div>
@@ -620,13 +620,13 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef, init
           {readonly ? 'Séance' : (isSaved ? 'Modifier la séance' : 'Nouvelle séance')}
         </span>
         {readonly && (
-          <button className={styles.saveTopBtn} type="button" style={{ background: colors.c1 }}
+          <button className={styles.saveTopBtn} type="button" style={{ background: colors.ca }}
             onClick={() => setReadonly(false)}>
             Modifier
           </button>
         )}
         {!readonly && (
-          <button className={styles.saveTopBtn} type="button" style={{ background: colors.c1 }}
+          <button className={styles.saveTopBtn} type="button" style={{ background: colors.ca }}
             onClick={handleSave} disabled={saving}>
             {saving ? '…' : 'Enregistrer'}
           </button>
@@ -774,7 +774,7 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef, init
       {/* Footer actions */}
       <div className={styles.footerActions}>
         {!readonly && (
-          <button className={styles.btnPrimary} type="button" style={{ background: colors.c1 }}
+          <button className={styles.btnPrimary} type="button" style={{ background: colors.ca }}
             onClick={handleSave} disabled={saving}>
             {saving ? 'Enregistrement…' : 'Enregistrer'}
           </button>
@@ -797,7 +797,7 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef, init
             <h3 className={styles.modalTitle}>Modifications non enregistrées</h3>
             <p className={styles.modalMsg}>Voulez-vous enregistrer avant de quitter ?</p>
             <div className={styles.modalActions}>
-              <button className={styles.btnPrimary} type="button" style={{ background: colors.c1 }}
+              <button className={styles.btnPrimary} type="button" style={{ background: colors.ca }}
                 disabled={saving}
                 onClick={async () => {
                   const leave = pendingLeave
@@ -844,7 +844,7 @@ export default function Seance({ initSeance, onInitConsumed, dirtyCheckRef, init
             </label>
             <textarea className={styles.emailPreview} value={emailText} readOnly rows={8} />
             <div className={styles.modalActions}>
-              <button className={styles.btnPrimary} type="button" style={{ background: colors.c1 }}
+              <button className={styles.btnPrimary} type="button" style={{ background: colors.ca }}
                 onClick={handleSendEmail}>
                 Ouvrir client mail
               </button>

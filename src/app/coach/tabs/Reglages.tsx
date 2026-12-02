@@ -148,7 +148,7 @@ export default function Reglages() {
       if (!r.ok) throw new Error(await r.text())
       const updated = await r.json()
       updateClub(updated)
-      showToast('Apparence enregistrée')
+      showToast('Couleurs enregistrées ✓')
     } catch (e) { showToast('Erreur : ' + (e as Error).message) }
     setSavingApp(false)
   }

@@ -214,7 +214,7 @@ export default function Historique({ onOpenSeance }: HistoriqueProps) {
           {PERIODS.map(p => (
             <button key={p.id} type="button"
               className={`${styles.periodBtn} ${period === p.id ? styles.periodActive : ''}`}
-              style={period === p.id ? { background: colors.c1, color: '#fff', borderColor: colors.c1 } : {}}
+              style={period === p.id ? { background: colors.ca, color: '#fff', borderColor: colors.c1 } : {}}
               onClick={() => setPeriod(p.id)}>
               {p.label}
             </button>
@@ -387,7 +387,7 @@ export default function Historique({ onOpenSeance }: HistoriqueProps) {
               value={buildEmailText(emailMod, sousGroupes, intSettings)}
               readOnly rows={8} />
             <div className={styles.modalActions}>
-              <button className={styles.btnPrimary} type="button" style={{ background: colors.c1 }}
+              <button className={styles.btnPrimary} type="button" style={{ background: colors.ca }}
                 onClick={() => handleSendEmail(emailMod!)}>
                 Ouvrir client mail
               </button>

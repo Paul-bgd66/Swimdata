@@ -91,7 +91,7 @@ export default function CoachClient() {
   const [club,            setClub]            = useState<Club | null>(null)
   const [coach,           setCoach]           = useState<CoachInfo | null>(null)
   const [nageurs,         setNageurs]         = useState<Nageur[]>([])
-  const [colors,          setColors]          = useState({ c1: '#1560bd', c2: '#f5c400' })
+  const [colors,          setColors]          = useState(() => resolveClubColors({}))
   const [theme,           setTheme]           = useState('light')
   const [lang,            setLangState]       = useState('fr')
   const [coachMode,       setCoachMode]       = useState<'club' | 'indiv'>('club')
@@ -115,6 +115,10 @@ export default function CoachClient() {
   const [nameSaving,     setNameSaving]     = useState(false)
 
   useEffect(() => { init() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Sync CSS colors when club appearance fields change (point 5 — no reload needed)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (club) setColors(resolveClubColors(club)) }, [club?.color1, club?.color2, club?.theme])
 
   // Lecture du hash à l'ouverture (Cmd+R, Safari recharge, lien direct)
   useEffect(() => {
@@ -420,7 +424,7 @@ export default function CoachClient() {
       <div
         data-theme={theme}
         className={styles.root}
-        style={{ '--c1': colors.c1, '--c2': colors.c2 } as React.CSSProperties}
+        style={{ '--c1': colors.c1, '--c2': colors.c2, '--ca': colors.ca } as React.CSSProperties}
       >
         {/* ── Header ── */}
         <header className={styles.hdr}>

@@ -44,10 +44,33 @@ export const THEMES: Record<string, { name: string; color1: string; color2: stri
   gold:     { name: 'Or / Marine',         color1: '#d4af37', color2: '#1e3a5f', navBg: '#1a1505' },
 }
 
-export function resolveClubColors(club: { theme?: string; color1?: string; color2?: string }): { c1: string; c2: string } {
-  const th = THEMES[club.theme || 'default'] ?? THEMES.default
-  return {
-    c1: club.color1 || th.color1,
-    c2: club.color2 || th.color2,
+function hexLuminance(hex: string): number {
+  if (!hex || !hex.startsWith('#') || hex.length < 7) return 0.5
+  const r = parseInt(hex.slice(1, 3), 16) / 255
+  const g = parseInt(hex.slice(3, 5), 16) / 255
+  const b = parseInt(hex.slice(5, 7), 16) / 255
+  const lin = (c: number) => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+}
+
+function darkenToReadable(hex: string): string {
+  let h = hex
+  for (let i = 0; i < 6 && hexLuminance(h) > 0.17; i++) {
+    const r = Math.round(parseInt(h.slice(1, 3), 16) * 0.6)
+    const g = Math.round(parseInt(h.slice(3, 5), 16) * 0.6)
+    const b = Math.round(parseInt(h.slice(5, 7), 16) * 0.6)
+    h = '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('')
   }
+  return h
+}
+
+export function resolveClubColors(club: { theme?: string; color1?: string; color2?: string }): { c1: string; c2: string; ca: string } {
+  const th = THEMES[club.theme || 'default'] ?? THEMES.default
+  const c1 = club.color1 || th.color1
+  const c2 = club.color2 || th.color2
+  // ca = safe accent for button backgrounds (needs ≥ 4.5:1 contrast with #fff → luminance ≤ 0.17)
+  const ca = hexLuminance(c1) <= 0.17 ? c1
+           : hexLuminance(c2) <= 0.17 ? c2
+           : darkenToReadable(c1)
+  return { c1, c2, ca }
 }

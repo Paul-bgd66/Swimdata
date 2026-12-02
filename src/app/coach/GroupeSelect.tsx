@@ -233,7 +233,7 @@ export default function GroupeSelect() {
                 <span className={styles.groupCount}>{nagCount(g.id)} nageur{nagCount(g.id) !== 1 ? 's' : ''}</span>
                 <button className={styles.iconBtn} title="Renommer" onClick={() => startEdit(g)}>✏️</button>
                 <button className={styles.iconBtn} title="Supprimer" onClick={() => askDelete(g)}>🗑️</button>
-                <button className={styles.enterBtn} style={{ background: g.couleur || colors.c1 }} onClick={() => setGroupeActif(g)}>
+                <button className={styles.enterBtn} style={{ background: g.couleur || colors.ca }} onClick={() => setGroupeActif(g)}>
                   Entrer →
                 </button>
               </>

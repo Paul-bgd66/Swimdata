@@ -381,7 +381,7 @@ export default function Planning({ onOpenSeance }: PlanningProps) {
                 <button
                   key={tp}
                   className={`${styles.typeBtn} ${seType === tp ? styles.typeBtnOn : ''}`}
-                  style={seType === tp ? { background: colors.c1, borderColor: colors.c1, color: '#fff' } : {}}
+                  style={seType === tp ? { background: colors.ca, borderColor: colors.c1, color: '#fff' } : {}}
                   onClick={() => setSeType(tp)}
                 >
                   {tp === 'NATMUSC' ? 'NAT+MUSC' : tp}
@@ -472,7 +472,7 @@ export default function Planning({ onOpenSeance }: PlanningProps) {
               </button>
               <button
                 className={styles.saveBtn}
-                style={{ background: colors.c1 }}
+                style={{ background: colors.ca }}
                 onClick={handleSaveSlot}
               >
                 Enregistrer
