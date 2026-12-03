@@ -9,16 +9,17 @@ import type { HrvEntry, PoidsEntry, SwimmerMeta } from '../lib/types'
 // ── Mini chart — Chart.js chargé dynamiquement (safe SSR) ────────────────────
 
 interface MiniChartProps {
-  data:  { date: string; value: number }[]
-  color: string
+  data:       { date: string; value: number }[]
+  color:      string
+  lastKnown?: { value: number; date: string } | null
 }
 
-function MiniChart({ data, color }: MiniChartProps) {
+function MiniChart({ data, color, lastKnown }: MiniChartProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const chartRef  = useRef<any>(null)
 
   useEffect(() => {
-    if (!canvasRef.current) return
+    if (!canvasRef.current || data.length === 0) return
     const el = canvasRef.current
     let destroyed = false
 
@@ -62,6 +63,18 @@ function MiniChart({ data, color }: MiniChartProps) {
     }
   }, [data, color])
 
+  if (data.length === 0) {
+    return (
+      <div className={styles.chartEmpty}>
+        Aucune mesure récente
+        {lastKnown != null && (
+          <span className={styles.chartLastVal}>
+            {' · '}dernière&nbsp;: {lastKnown.value}&nbsp;({fmtDate(lastKnown.date)})
+          </span>
+        )}
+      </div>
+    )
+  }
   return <div className={styles.chartWrap}><canvas ref={canvasRef} /></div>
 }
 
@@ -243,6 +256,8 @@ export default function Sante({
   const hrvChartData   = last30(hrv, 'rmssd').map(e => ({ date: e.date, value: e.rmssd! }))
   const poidsChartData = last30(poids, 'weight').map(e => ({ date: e.date, value: e.weight }))
   const sortedHrv      = [...hrv].sort((a, b) => a.date > b.date ? -1 : 1)
+  const lastHrvKnown   = hrvChartData.length === 0 ? ([...hrv].reverse().find(h => h.rmssd != null) ?? null) : null
+  const lastPoidsKnown = poidsChartData.length === 0 ? (poids.length ? poids[poids.length - 1] : null) : null
 
   // ── Render ────────────────────────────────────────────────────────────────
 
@@ -304,7 +319,7 @@ export default function Sante({
           </div>
         </details>
 
-        <MiniChart data={hrvChartData} color={colors.c1} />
+        <MiniChart data={hrvChartData} color={colors.c1} lastKnown={lastHrvKnown ? { value: lastHrvKnown.rmssd!, date: lastHrvKnown.date } : null} />
 
         {/* Historique avec × par mesure */}
         {sortedHrv.length > 0 && (
@@ -360,7 +375,7 @@ export default function Sante({
         {poidsMsg && (
           <div className={`${styles.msg} ${styles[poidsMsg.type]}`}>{poidsMsg.text}</div>
         )}
-        <MiniChart data={poidsChartData} color={colors.c2} />
+        <MiniChart data={poidsChartData} color={colors.c2} lastKnown={lastPoidsKnown ? { value: lastPoidsKnown.weight, date: lastPoidsKnown.date } : null} />
       </div>
 
       {/* ── Wearables card ── */}

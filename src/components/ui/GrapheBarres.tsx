@@ -45,28 +45,45 @@ export default function GrapheBarres({
   const ttRef      = useRef(tooltipLabel)
   const ttTitleRef = useRef(tooltipTitle)
   const fmtRef     = useRef(formatY)
-  const isDragging = useRef(false)
-  const dragX      = useRef(0)
-  const dragSL     = useRef(0)
-  useEffect(() => { ttRef.current      = tooltipLabel  }, [tooltipLabel])
-  useEffect(() => { ttTitleRef.current = tooltipTitle  }, [tooltipTitle])
-  useEffect(() => { fmtRef.current     = formatY       }, [formatY])
+  const isDragging    = useRef(false)
+  const dragX         = useRef(0)
+  const dragSL        = useRef(0)
+  const scrollableRef = useRef(scrollable)
+  const [hasWidth, setHasWidth] = useState(false)
+  useEffect(() => { ttRef.current         = tooltipLabel  }, [tooltipLabel])
+  useEffect(() => { ttTitleRef.current    = tooltipTitle  }, [tooltipTitle])
+  useEffect(() => { fmtRef.current        = formatY       }, [formatY])
+  useEffect(() => { scrollableRef.current = scrollable    }, [scrollable])
+
+  // ResizeObserver: wait for the container to have a real size before drawing.
+  // On tab-switch, the chart also re-fits when the container becomes visible again.
+  useEffect(() => {
+    const el = wrapRef.current
+    if (!el) return
+    const ro = new ResizeObserver(entries => {
+      const w = entries[0]?.contentRect.width ?? 0
+      setHasWidth(w > 0)
+      if (w > 0 && chartRef.current && !scrollableRef.current) chartRef.current.resize()
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
 
   // Set CSS dimensions only — Chart.js handles the DPR backing buffer itself.
   // Setting canvas.width = w * dpr here would cause double scaling (Chart.js reads style.width
   // as logical px then multiplies by dpr again, resulting in a 1/dpr² size on retina screens).
   useEffect(() => {
-    if (!scrollable || !labels.length || !canvasRef.current || !wrapRef.current) return
+    if (!scrollable || !labels.length || !canvasRef.current || !wrapRef.current || !hasWidth) return
     const wrapW = wrapRef.current.getBoundingClientRect().width
     const w     = Math.max(labels.length * barWidthPx + Y_AXIS_W + 8, wrapW > 0 ? wrapW : 0)
     const el    = canvasRef.current
     el.style.width  = w + 'px'
     el.style.height = height + 'px'
-  }, [labels, scrollable, barWidthPx, height])
+  }, [labels, scrollable, barWidthPx, height, hasWidth])
 
   useEffect(() => {
     const el = canvasRef.current
-    if (!el) return
+    if (!el || !hasWidth) return
     let destroyed = false
 
     ;(async () => {
@@ -120,7 +137,7 @@ export default function GrapheBarres({
           responsive:          !scrollable,
           maintainAspectRatio: false,
           animation:           scrollable ? { duration: 0 } : undefined,
-          layout:              { padding: { top: 10 } },
+          layout:              { padding: { top: 10, left: 4, right: 4 } },
           plugins: {
             legend: { display: !scrollable && datasets.length > 1 },
             tooltip: {
@@ -152,9 +169,10 @@ export default function GrapheBarres({
               grace:       '10%',
               grid:        { color: border },
               ticks: {
-                display:  !scrollable,
-                font:     { size: 11 },
-                color:    muted,
+                display:       !scrollable,
+                maxTicksLimit: 5,
+                font:          { size: 11 },
+                color:         muted,
                 ...(scrollable ? { stepSize: yStep } : {}),
                 ...(fmtRef.current
                   ? { callback: (v: string | number) => fmtRef.current!(Number(v)) }
@@ -172,7 +190,7 @@ export default function GrapheBarres({
       chartRef.current?.destroy()
       chartRef.current = null
     }
-  }, [labels, datasets]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [labels, datasets, hasWidth]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (scrollable) {
     const legendItems = datasets.filter(d => d.label)
@@ -226,7 +244,7 @@ export default function GrapheBarres({
   }
 
   return (
-    <div className={styles.wrap} style={{ height }}>
+    <div ref={wrapRef} className={styles.wrap} style={{ height }}>
       <canvas ref={canvasRef} />
     </div>
   )

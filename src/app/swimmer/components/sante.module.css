@@ -95,7 +95,9 @@
 .uploadSub   { font-size: 0.72rem; color: var(--muted); margin-top: 4px; }
 
 /* ── Chart ── */
-.chartWrap { position: relative; height: 200px; margin-top: 10px; }
+.chartWrap    { position: relative; height: 200px; margin-top: 10px; }
+.chartEmpty   { font-size: 0.8rem; color: var(--muted); margin-top: 10px; padding: 12px 0; text-align: center; }
+.chartLastVal { font-weight: 600; color: var(--text); }
 
 /* ── Details / summary ── */
 .details { margin-top: 8px; }
