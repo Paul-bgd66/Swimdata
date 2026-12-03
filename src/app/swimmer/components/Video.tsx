@@ -1,10 +1,17 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import styles from './video.module.css'
 import { apiFetch } from '@/lib/api'
 import { fmtDate, todayStr } from '../lib/helpers'
-import type { VideoEntry, SwimmerMeta } from '../lib/types'
+import type { VideoAnnotation, VideoEntry, SwimmerMeta } from '../lib/types'
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+
+function fmtSecs(s: number): string {
+  const m = Math.floor(s / 60)
+  return m + ':' + String(Math.floor(s % 60)).padStart(2, '0')
+}
 
 // ── Play icon (▶) ─────────────────────────────────────────────────────────────
 
@@ -45,10 +52,20 @@ export default function Video({ videos, userId, meta, onVideosChange, showToast 
   const [signedUrl,  setSignedUrl]  = useState<string | null>(null)
   const [loadingUrl, setLoadingUrl] = useState(false)
   const [playError,  setPlayError]  = useState<string | null>(null)
+  const videoRef  = useRef<HTMLVideoElement>(null)
+  const seekAfter = useRef<number | null>(null)
+  const [curTime,  setCurTime]  = useState(0)
 
-  async function openPlay(v: VideoEntry) {
+  const subtitle = useMemo(() => {
+    if (!playVid?.annotations?.length) return null
+    const active = playVid.annotations.filter(a => curTime >= a.t && curTime < a.t + (a.d ?? 3))
+    return active[active.length - 1] ?? null
+  }, [playVid, curTime])
+
+  async function openPlay(v: VideoEntry, seekTo?: number) {
     if (!v.storage_path) { showToast('Vidéo introuvable'); return }
-    setPlayVid(v); setSignedUrl(null); setPlayError(null); setLoadingUrl(true)
+    if (seekTo !== undefined) seekAfter.current = seekTo
+    setPlayVid(v); setSignedUrl(null); setPlayError(null); setLoadingUrl(true); setCurTime(0)
     try {
       const q = new URLSearchParams({ storagePath: v.storage_path })
       const r = await apiFetch('/api/videos?' + q.toString())
@@ -62,7 +79,10 @@ export default function Video({ videos, userId, meta, onVideosChange, showToast 
     }
   }
 
-  function closePlay() { setPlayVid(null); setSignedUrl(null); setPlayError(null) }
+  function closePlay() {
+    setPlayVid(null); setSignedUrl(null); setPlayError(null); setCurTime(0)
+    setAnnFormTime(null); setEditAnn(null)
+  }
 
   // ── Upload modal ───────────────────────────────────────────────────────────
 
@@ -141,6 +161,89 @@ export default function Video({ videos, userId, meta, onVideosChange, showToast 
     } finally {
       setUploading(false)
     }
+  }
+
+  // ── Annotations ───────────────────────────────────────────────────────────
+
+  const [annFormTime,      setAnnFormTime]      = useState<number | null>(null)
+  const [annFormText,      setAnnFormText]      = useState('')
+  const [annFormDur,       setAnnFormDur]       = useState('3')
+  const [annFormCustomDur, setAnnFormCustomDur] = useState('')
+  const [editAnn,          setEditAnn]          = useState<{ annId: string; text: string; dur: string; customDur: string } | null>(null)
+  const [confirmAnn,       setConfirmAnn]       = useState<{ vidId: string; annId: string } | null>(null)
+
+  function annDurFromValue(d?: number): string {
+    return [5, 10, 15, 20, 30, 45, 60].includes(d ?? -1) ? String(d) : d !== undefined && d !== 3 ? 'custom' : '3'
+  }
+
+  function isMineAnn(a: VideoAnnotation): boolean {
+    return !!a.author && a.author.role === 'nageur' && a.author.id === userId
+  }
+
+  function updateVideoAnnotations(vidId: string, anns: VideoAnnotation[]) {
+    const updated = videos.map(v => v.id === vidId ? { ...v, annotations: anns } : v)
+    onVideosChange(updated)
+    setPlayVid(prev => prev?.id === vidId ? { ...prev, annotations: anns } : prev)
+  }
+
+  async function patchAnnotations(vidId: string, anns: VideoAnnotation[]) {
+    try {
+      await apiFetch('/api/videos', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ videoId: vidId, annotations: anns }),
+      })
+    } catch (e) { console.warn('[patchAnnotations]', e) }
+  }
+
+  function startAnnotate() {
+    if (!videoRef.current) return
+    videoRef.current.pause()
+    setAnnFormTime(videoRef.current.currentTime)
+    setAnnFormText(''); setAnnFormDur('3'); setAnnFormCustomDur('')
+  }
+
+  function cancelAnnotate() {
+    setAnnFormTime(null)
+    videoRef.current?.play()
+  }
+
+  function submitAnnotate() {
+    if (annFormTime === null || !annFormText.trim() || !playVid) return
+    const rawDur = annFormDur === 'custom' ? parseFloat(annFormCustomDur) : parseFloat(annFormDur)
+    const d = !isNaN(rawDur) && rawDur !== 3 ? rawDur : undefined
+    const ann: VideoAnnotation = {
+      id: crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36),
+      t: annFormTime, text: annFormText.trim(),
+      ...(d !== undefined ? { d } : {}),
+      author: { role: 'nageur', id: userId, prenom: meta.firstName ?? '' },
+    }
+    const updated = [...(playVid.annotations ?? []), ann].sort((a, b) => a.t - b.t)
+    updateVideoAnnotations(playVid.id, updated)
+    patchAnnotations(playVid.id, updated)
+    setAnnFormTime(null); setAnnFormText('')
+    videoRef.current?.play()
+  }
+
+  function submitEditAnn() {
+    if (!editAnn || !playVid) return
+    const rawDur = editAnn.dur === 'custom' ? parseFloat(editAnn.customDur) : parseFloat(editAnn.dur)
+    const d = !isNaN(rawDur) && rawDur !== 3 ? rawDur : undefined
+    const updated = (playVid.annotations ?? []).map(a =>
+      a.id === editAnn.annId ? { ...a, text: editAnn.text, d } : a
+    )
+    updateVideoAnnotations(playVid.id, updated)
+    patchAnnotations(playVid.id, updated)
+    setEditAnn(null)
+  }
+
+  function doDelAnnotation() {
+    if (!confirmAnn) return
+    const { vidId, annId } = confirmAnn; setConfirmAnn(null)
+    const vid = videos.find(v => v.id === vidId)
+    const updated = (vid?.annotations ?? []).filter(a => a.id !== annId)
+    updateVideoAnnotations(vidId, updated)
+    patchAnnotations(vidId, updated)
   }
 
   // ── Delete — swimmer-upload uniquement, avec confirm ──────────────────────
@@ -233,14 +336,127 @@ export default function Video({ videos, userId, meta, onVideosChange, showToast 
             {playError && <div className={`${styles.msg} ${styles.err}`}>{playError}</div>}
             {signedUrl && (
               <>
-                <video
-                  controls playsInline
-                  style={{ width: '100%', borderRadius: 10, background: '#000' }}
-                  src={signedUrl}
-                />
+                <div className={styles.playerWrap}>
+                  <video
+                    ref={videoRef}
+                    controls playsInline
+                    className={styles.player}
+                    src={signedUrl}
+                    onCanPlay={() => {
+                      if (seekAfter.current !== null && videoRef.current) {
+                        videoRef.current.currentTime = seekAfter.current
+                        seekAfter.current = null
+                      }
+                    }}
+                    onTimeUpdate={() => setCurTime(videoRef.current?.currentTime ?? 0)}
+                  />
+                  {subtitle && (
+                    <div className={`${styles.subtitle}${subtitle.author?.role === 'nageur' ? ' ' + styles.subtitleNageur : ''}`}>
+                      {subtitle.text}
+                    </div>
+                  )}
+                </div>
                 {playVid.notes && (
                   <div style={{ fontSize: '0.82rem', color: 'var(--muted)', marginTop: 10 }}>
                     {playVid.notes}
+                  </div>
+                )}
+                {annFormTime === null && (
+                  <button className={styles.annBtnAnnotate} onClick={startAnnotate}>+ Annoter</button>
+                )}
+                {annFormTime !== null && (
+                  <div className={styles.annFormCapture}>
+                    <div className={styles.annCapTime}>à {fmtSecs(annFormTime)}</div>
+                    <div className={styles.annFormRow}>
+                      <input
+                        type="text" className={styles.annFormText}
+                        placeholder="Ton commentaire…" value={annFormText} autoFocus
+                        onChange={e => setAnnFormText(e.target.value)}
+                        onKeyDown={e => { if (e.key === 'Enter') submitAnnotate(); if (e.key === 'Escape') cancelAnnotate() }}
+                      />
+                      <select className={styles.annDurSelect} value={annFormDur} onChange={e => setAnnFormDur(e.target.value)}>
+                        <option value="3">Ponctuel</option>
+                        <option value="5">5 s</option>
+                        <option value="10">10 s</option>
+                        <option value="15">15 s</option>
+                        <option value="20">20 s</option>
+                        <option value="30">30 s</option>
+                        <option value="45">45 s</option>
+                        <option value="60">1 min</option>
+                        <option value="custom">Personnalisé</option>
+                      </select>
+                      {annFormDur === 'custom' && (
+                        <input type="number" className={styles.annCustomDur} placeholder="sec"
+                          value={annFormCustomDur} min={1} onChange={e => setAnnFormCustomDur(e.target.value)} />
+                      )}
+                      <button className={`${styles.btn} ${styles.btnPrimary}`}
+                        style={{ padding: '8px 14px', fontSize: '0.85rem' }}
+                        onClick={submitAnnotate} disabled={!annFormText.trim()}>OK</button>
+                      <button className={`${styles.btn} ${styles.btnOutline}`}
+                        style={{ padding: '8px 10px', fontSize: '0.85rem' }}
+                        onClick={cancelAnnotate}>Annuler</button>
+                    </div>
+                  </div>
+                )}
+                {(playVid.annotations ?? []).length > 0 && (
+                  <div className={styles.modalAnns}>
+                    {(playVid.annotations ?? []).map(a => (
+                      <div key={a.id} className={styles.annRow}>
+                        <button className={styles.annTs}
+                          onClick={() => { if (videoRef.current) { videoRef.current.currentTime = a.t; videoRef.current.play() } }}>
+                          {fmtSecs(a.t)}
+                        </button>
+                        {a.author && (
+                          <span className={styles.annAuthorBadge} style={
+                            a.author.role === 'nageur'
+                              ? { background: 'rgba(249,115,22,.14)', color: '#f97316' }
+                              : { background: 'rgba(21,96,189,.12)', color: '#1560bd' }
+                          }>{a.author.prenom}</span>
+                        )}
+                        {editAnn?.annId === a.id ? (
+                          <div className={styles.annEditRow}>
+                            <input type="text" className={styles.annFormText} value={editAnn.text} autoFocus
+                              onChange={e => setEditAnn(prev => prev ? { ...prev, text: e.target.value } : prev)}
+                              onKeyDown={e => { if (e.key === 'Enter') submitEditAnn(); if (e.key === 'Escape') setEditAnn(null) }} />
+                            <select className={styles.annDurSelect} value={editAnn.dur}
+                              onChange={e => setEditAnn(prev => prev ? { ...prev, dur: e.target.value } : prev)}>
+                              <option value="3">Ponctuel</option>
+                              <option value="5">5 s</option>
+                              <option value="10">10 s</option>
+                              <option value="15">15 s</option>
+                              <option value="20">20 s</option>
+                              <option value="30">30 s</option>
+                              <option value="45">45 s</option>
+                              <option value="60">1 min</option>
+                              <option value="custom">Personnalisé</option>
+                            </select>
+                            {editAnn.dur === 'custom' && (
+                              <input type="number" className={styles.annCustomDur} placeholder="sec"
+                                value={editAnn.customDur} min={1}
+                                onChange={e => setEditAnn(prev => prev ? { ...prev, customDur: e.target.value } : prev)} />
+                            )}
+                            <button className={styles.annEditBtn} onClick={submitEditAnn}>✓</button>
+                            <button className={styles.annEditBtn} onClick={() => setEditAnn(null)}>✕</button>
+                          </div>
+                        ) : (
+                          <>
+                            <span className={styles.annText}>{a.text}</span>
+                            {isMineAnn(a) && (
+                              <>
+                                <button className={styles.annEditBtn}
+                                  onClick={() => setEditAnn({
+                                    annId: a.id, text: a.text,
+                                    dur: annDurFromValue(a.d),
+                                    customDur: a.d !== undefined && ![3, 5, 10, 15, 20, 30, 45, 60].includes(a.d) ? String(a.d) : '',
+                                  })}>✎</button>
+                                <button className={styles.delBtn}
+                                  onClick={() => setConfirmAnn({ vidId: playVid!.id, annId: a.id })}>×</button>
+                              </>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    ))}
                   </div>
                 )}
               </>
@@ -285,6 +501,24 @@ export default function Video({ videos, userId, meta, onVideosChange, showToast 
           </div>
         </div>
       )}
+
+      {/* ── Confirm delete annotation ── */}
+      {confirmAnn && (() => {
+        const vid = videos.find(v => v.id === confirmAnn.vidId)
+        const ann = vid?.annotations?.find(a => a.id === confirmAnn.annId)
+        return (
+          <div className={styles.confirmOverlay} onClick={() => setConfirmAnn(null)}>
+            <div className={styles.confirmBox} onClick={e => e.stopPropagation()}>
+              <div className={styles.confirmTitle}>Supprimer cette annotation ?</div>
+              <div className={styles.confirmMsg}>{ann ? `${fmtSecs(ann.t)} — ${ann.text}` : ''}</div>
+              <div className={styles.confirmBtns}>
+                <button className={styles.confirmCancel} onClick={() => setConfirmAnn(null)}>Annuler</button>
+                <button className={styles.confirmDelete} onClick={doDelAnnotation}>Supprimer</button>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
 
       {/* ── Confirm delete ── */}
       {confirm && (

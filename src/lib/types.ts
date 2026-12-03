@@ -60,10 +60,11 @@ export interface Perf {
 }
 
 export interface VideoAnnotation {
-  id:   string
-  t:    number    // début en secondes
-  d?:   number    // durée en secondes (absent = ponctuel, affiché 3 s)
-  text: string
+  id:      string
+  t:       number    // début en secondes
+  d?:      number    // durée en secondes (absent = ponctuel, affiché 3 s)
+  text:    string
+  author?: { role: 'coach' | 'nageur'; id: string; prenom: string }
 }
 
 export interface VideoEntry {

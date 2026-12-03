@@ -230,6 +230,11 @@ export default function CoachVideo() {
     return [5, 10, 15, 20, 30, 45, 60].includes(d) ? String(d) : 'custom'
   }
 
+  function canCoachModify(a: VideoAnnotation): boolean {
+    if (!a.author) return true
+    return a.author.role === 'coach' && a.author.id === coach!.id
+  }
+
   function startAnnotate() {
     if (!videoRef.current) return
     videoRef.current.pause()
@@ -250,6 +255,7 @@ export default function CoachVideo() {
       id: crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36),
       t: annFormTime, text: annFormText.trim(),
       ...(d !== undefined ? { d } : {}),
+      author: { role: 'coach', id: coach!.id, prenom: coach!.name || 'Coach' },
     }
     const updated = [...playVid.annotations, ann].sort((a, b) => a.t - b.t)
     updateVid(activeId, playVid.id, { annotations: updated })
@@ -367,8 +373,15 @@ export default function CoachVideo() {
                 >
                   {fmtSecs(a.t)}
                 </button>
+                {a.author && (
+                  <span className={styles.annAuthorBadge} style={
+                    a.author.role === 'nageur'
+                      ? { background: 'rgba(249,115,22,.14)', color: '#f97316' }
+                      : { background: 'color-mix(in srgb, var(--c1) 14%, transparent)', color: 'var(--c1)' }
+                  }>{a.author.prenom}</span>
+                )}
                 <span className={styles.annText}>{a.text}</span>
-                {!isVisitor && (
+                {!isVisitor && canCoachModify(a) && (
                   <button className={styles.delBtn} onClick={() => setConfirmAnn({ vid: v, annId: a.id })}>×</button>
                 )}
               </div>
@@ -490,8 +503,15 @@ export default function CoachVideo() {
                       </div>
                     ) : (
                       <>
+                        {a.author && (
+                          <span className={styles.annAuthorBadge} style={
+                            a.author.role === 'nageur'
+                              ? { background: 'rgba(249,115,22,.14)', color: '#f97316' }
+                              : { background: 'color-mix(in srgb, var(--c1) 14%, transparent)', color: 'var(--c1)' }
+                          }>{a.author.prenom}</span>
+                        )}
                         <span className={styles.annText}>{a.text}</span>
-                        {!isVisitor && (
+                        {!isVisitor && canCoachModify(a) && (
                           <>
                             <button
                               className={styles.annEditBtn}

@@ -130,16 +130,48 @@ export default async function handler(req) {
 
   // ── PATCH title / notes / annotations ─────────────────────────────
   if (req.method === 'PATCH') {
-    if (auth.kind !== 'coach') return json(null, 403, { error: 'Coach uniquement' });
-
     let body;
     try { body = await req.json(); } catch { return json(null, 400, { error: 'Invalid JSON' }); }
     const { videoId, title, notes, annotations } = body || {};
     if (!videoId) return json(null, 400, { error: 'videoId required' });
 
+    if (auth.kind === 'nageur') {
+      if (title !== undefined || notes !== undefined)
+        return json(null, 403, { error: 'Non autorisé' });
+      if (annotations === undefined)
+        return json(null, 400, { error: 'Nothing to update' });
+      const { data: row } = await sb.from('videos')
+        .select('swimmer_id, annotations')
+        .eq('id', videoId).eq('club_id', clubId).eq('coach_id', coachId)
+        .maybeSingle();
+      if (!row) return json(null, 404, { error: 'Vidéo introuvable' });
+      if (row.swimmer_id !== auth.nageurId && row.swimmer_id !== auth.userId)
+        return json(null, 403, { error: 'Non autorisé' });
+      const existing = row.annotations || [];
+      const myId = auth.nageurId;
+      for (const ann of annotations) {
+        const orig = existing.find(a => a.id === ann.id);
+        if (orig) {
+          const byOther = !orig.author || orig.author.id !== myId;
+          if (byOther && JSON.stringify(orig) !== JSON.stringify(ann))
+            return json(null, 403, { error: 'Non autorisé' });
+        } else {
+          if (!ann.author || ann.author.id !== myId)
+            return json(null, 403, { error: 'Non autorisé' });
+        }
+      }
+      const incomingIds = new Set(annotations.map(a => a.id));
+      for (const orig of existing) {
+        if (!incomingIds.has(orig.id) && (!orig.author || orig.author.id !== myId))
+          return json(null, 403, { error: 'Non autorisé' });
+      }
+    }
+
     const patch = {};
-    if (title       !== undefined) { patch.title = title; patch.name = title; }
-    if (notes       !== undefined) patch.notes       = notes;
+    if (auth.kind === 'coach') {
+      if (title       !== undefined) { patch.title = title; patch.name = title; }
+      if (notes       !== undefined) patch.notes = notes;
+    }
     if (annotations !== undefined) patch.annotations = annotations;
     if (!Object.keys(patch).length) return json(null, 400, { error: 'Nothing to update' });
 

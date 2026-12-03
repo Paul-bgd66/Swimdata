@@ -469,6 +469,15 @@ button.annRow:hover .annTs { color: var(--c1); }
 }
 .annEditBtn:hover { background: color-mix(in srgb, var(--c1) 10%, transparent); }
 
+.annAuthorBadge {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
 /* ── Confirm ── */
 .confirmOverlay {
   position: fixed;
