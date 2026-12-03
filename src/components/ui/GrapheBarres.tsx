@@ -49,6 +49,7 @@ export default function GrapheBarres({
   const dragX         = useRef(0)
   const dragSL        = useRef(0)
   const scrollableRef = useRef(scrollable)
+  const destroyedRef  = useRef(false)
   const [hasWidth, setHasWidth] = useState(false)
   useEffect(() => { ttRef.current         = tooltipLabel  }, [tooltipLabel])
   useEffect(() => { ttTitleRef.current    = tooltipTitle  }, [tooltipTitle])
@@ -81,15 +82,55 @@ export default function GrapheBarres({
     el.style.height = height + 'px'
   }, [labels, scrollable, barWidthPx, height, hasWidth])
 
+  // Destroy chart on unmount only. Per-render cleanup only cancels in-flight async imports
+  // so that filter changes update data in-place without DPR re-scaling on the canvas.
+  useEffect(() => {
+    destroyedRef.current = false
+    return () => {
+      destroyedRef.current = true
+      chartRef.current?.destroy()
+      chartRef.current = null
+    }
+  }, [])
+
   useEffect(() => {
     const el = canvasRef.current
     if (!el || !hasWidth) return
-    let destroyed = false
+    let cancelled = false
 
     ;(async () => {
       const { Chart } = await import('chart.js/auto')
-      if (destroyed || !el) return
-      if (chartRef.current) { chartRef.current.destroy(); chartRef.current = null }
+      if (cancelled || !el) return
+
+      const mappedDatasets = datasets.map(d => ({
+        ...d,
+        borderWidth:  d.borderWidth  ?? 1.5,
+        borderRadius: d.borderRadius ?? 4,
+      }))
+
+      // ── UPDATE: chart already exists — mutate data in place, no canvas teardown ──
+      if (chartRef.current) {
+        chartRef.current.data.labels   = labels
+        chartRef.current.data.datasets = mappedDatasets
+        if (scrollable) {
+          const mv = datasets.length ? Math.max(0, ...datasets.flatMap(d => d.data)) : 0
+          const ys = mv <= 4000 ? 500 : mv <= 10000 ? 1000 : 2000
+          if (chartRef.current.options.scales?.y?.ticks)
+            (chartRef.current.options.scales.y.ticks as any).stepSize = ys
+          // responsive:false → pass explicit dims so resize() picks up CSS changes
+          const wrapW = wrapRef.current?.getBoundingClientRect().width ?? 0
+          const newW  = Math.max(labels.length * barWidthPx + Y_AXIS_W + 8, wrapW > 0 ? wrapW : 0)
+          chartRef.current.resize(newW, height)
+        } else {
+          chartRef.current.update()
+        }
+        return
+      }
+
+      // ── CREATE: first draw ──────────────────────────────────────────────────
+      // Clear any stale attributes so Chart.js computes dimensions fresh from CSS style.
+      el.removeAttribute('width')
+      el.removeAttribute('height')
 
       const cs    = getComputedStyle(el)
       const muted  = cs.getPropertyValue('--muted').trim()  || '#7a90b0'
@@ -103,16 +144,12 @@ export default function GrapheBarres({
         type: 'bar',
         data: {
           labels,
-          datasets: datasets.map(d => ({
-            ...d,
-            borderWidth:  d.borderWidth  ?? 1.5,
-            borderRadius: d.borderRadius ?? 4,
-          })),
+          datasets: mappedDatasets,
         },
         plugins: scrollable ? [{
           id: 'yAxis',
           afterDraw: (chart: any) => {
-            if (destroyed) return
+            if (destroyedRef.current) return
             const scale = chart.scales?.y
             if (scale?.ticks?.length) {
               const items: { label: string; y: number }[] = []
@@ -127,7 +164,7 @@ export default function GrapheBarres({
             if (!overlayReady) {
               overlayReady = true
               requestAnimationFrame(() => {
-                if (!destroyed && scrollRef.current)
+                if (!destroyedRef.current && scrollRef.current)
                   scrollRef.current.scrollLeft = scrollRef.current.scrollWidth
               })
             }
@@ -185,11 +222,7 @@ export default function GrapheBarres({
       })
     })()
 
-    return () => {
-      destroyed = true
-      chartRef.current?.destroy()
-      chartRef.current = null
-    }
+    return () => { cancelled = true }
   }, [labels, datasets, hasWidth]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (scrollable) {
