@@ -254,6 +254,80 @@
   cursor: not-allowed;
 }
 
+/* ── History chart ── */
+.histChart {
+  margin: 0 0 12px;
+  height: 110px;
+}
+
+.histChart canvas {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* ── History badges ── */
+.histBadges {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.histBadgePb {
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--c1) 15%, transparent);
+  color: var(--c1);
+  text-transform: uppercase;
+}
+
+.histBadgeSb {
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--muted) 12%, transparent);
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.histBassin {
+  font-size: 0.72rem;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* ── History quick-add ── */
+.histAddBtn {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px;
+  border: 1.5px dashed var(--border);
+  border-radius: 10px;
+  background: none;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+  text-align: center;
+}
+.histAddBtn:hover { border-color: var(--c1); color: var(--c1); }
+
+.histQuickAdd {
+  margin-top: 12px;
+}
+
+.histQuickAddRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
 /* ── Confirm modal ── */
 .confirmOverlay {
   position: fixed;
