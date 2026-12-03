@@ -397,7 +397,6 @@ export default function SwimmerClient() {
                 meta={meta}
                 sessions={sessions}
                 hrv={hrv}
-                poids={poids}
                 showToast={showToast}
               />
             </>

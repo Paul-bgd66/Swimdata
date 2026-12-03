@@ -1,13 +1,12 @@
 'use client'
 
 import styles from './dashboard.module.css'
-import type { SessionEntry, HrvEntry, PoidsEntry, SwimmerMeta } from '../lib/types'
+import type { SessionEntry, HrvEntry, SwimmerMeta } from '../lib/types'
 
 interface Props {
   meta:      SwimmerMeta
   sessions:  SessionEntry[]
   hrv:       HrvEntry[]
-  poids:     PoidsEntry[]
   showToast: (msg: string) => void
 }
 
@@ -29,7 +28,7 @@ function fmtDate(d: string): string {
   return new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
 }
 
-export default function Dashboard({ meta, sessions, hrv, poids, showToast }: Props) {
+export default function Dashboard({ meta, sessions, hrv, showToast }: Props) {
   const now   = new Date()
   const today = localDateStr(now)
 
@@ -64,15 +63,6 @@ export default function Dashboard({ meta, sessions, hrv, poids, showToast }: Pro
     hrvSub = `RMSSD — ${fmtDate(last.date)}` + (last.note != null ? ` · note ${last.note}/10` : '')
   }
 
-  // Poids
-  let poidsVal = '—'
-  let poidsSub = 'aucune mesure'
-  if (poids.length) {
-    const lp = poids[poids.length - 1]
-    poidsVal = `${lp.weight} kg`
-    poidsSub = fmtDate(lp.date)
-  }
-
   const greeting = 'Bonjour ' + (meta.firstName || '') + ' 👋'
   const dateStr  = now.toLocaleDateString('fr-FR', {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
@@ -101,17 +91,10 @@ export default function Dashboard({ meta, sessions, hrv, poids, showToast }: Pro
       </div>
 
       {/* Santé */}
-      <div className={styles.grid2} style={{ marginTop: 12 }}>
-        <div className={styles.card} style={{ marginBottom: 0 }}>
-          <div className={styles.cardLabel}>État de forme</div>
-          <div className={styles.cardBig}>{hrvVal}</div>
-          <div className={styles.cardSub}>{hrvSub}</div>
-        </div>
-        <div className={styles.card} style={{ marginBottom: 0 }}>
-          <div className={styles.cardLabel}>Poids</div>
-          <div className={styles.cardBig}>{poidsVal}</div>
-          <div className={styles.cardSub}>{poidsSub}</div>
-        </div>
+      <div className={styles.card} style={{ marginTop: 12 }}>
+        <div className={styles.cardLabel}>État de forme</div>
+        <div className={styles.cardBig}>{hrvVal}</div>
+        <div className={styles.cardSub}>{hrvSub}</div>
       </div>
 
       {/* Wearables */}
