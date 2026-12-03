@@ -108,29 +108,52 @@ export default function GrapheBarres({
         borderRadius: d.borderRadius ?? 4,
       }))
 
-      // ── UPDATE: chart already exists — mutate data in place, no canvas teardown ──
+      // ── UPDATE: chart already exists ───────────────────────────────────────────
       if (chartRef.current) {
-        chartRef.current.data.labels   = labels
-        chartRef.current.data.datasets = mappedDatasets
-        if (scrollable) {
-          const mv = datasets.length ? Math.max(0, ...datasets.flatMap(d => d.data)) : 0
-          const ys = mv <= 4000 ? 500 : mv <= 10000 ? 1000 : 2000
-          if (chartRef.current.options.scales?.y?.ticks)
-            (chartRef.current.options.scales.y.ticks as any).stepSize = ys
-          // responsive:false → pass explicit dims so resize() picks up CSS changes
-          const wrapW = wrapRef.current?.getBoundingClientRect().width ?? 0
-          const newW  = Math.max(labels.length * barWidthPx + Y_AXIS_W + 8, wrapW > 0 ? wrapW : 0)
-          chartRef.current.resize(newW, height)
+        if (chartRef.current.data.datasets.length !== mappedDatasets.length) {
+          // Dataset count changed: full recreate so Chart.js internal metadata stays consistent
+          chartRef.current.destroy()
+          chartRef.current = null
+          // falls through to CREATE path
         } else {
-          chartRef.current.update()
+          // Same count: mutate existing dataset objects in-place (Chart.js bookkeeping intact)
+          chartRef.current.data.labels = labels
+          chartRef.current.data.datasets.forEach((ds: any, i: number) => {
+            const src = mappedDatasets[i]
+            ds.data            = src.data
+            ds.backgroundColor = src.backgroundColor
+            ds.borderColor     = src.borderColor
+            if (src.borderWidth        !== undefined) ds.borderWidth        = src.borderWidth
+            if (src.borderRadius       !== undefined) ds.borderRadius       = src.borderRadius
+            if (src.barPercentage      !== undefined) ds.barPercentage      = src.barPercentage
+            if (src.categoryPercentage !== undefined) ds.categoryPercentage = src.categoryPercentage
+            if (src.label              !== undefined) ds.label              = src.label
+          })
+          if (scrollable) {
+            const mv = datasets.length ? Math.max(0, ...datasets.flatMap(d => d.data)) : 0
+            const ys = mv <= 4000 ? 500 : mv <= 10000 ? 1000 : 2000
+            if (chartRef.current.options.scales?.y?.ticks)
+              (chartRef.current.options.scales.y.ticks as any).stepSize = ys
+            const wrapW = wrapRef.current?.getBoundingClientRect().width ?? 0
+            const newW  = Math.max(labels.length * barWidthPx + Y_AXIS_W + 8, wrapW > 0 ? wrapW : 0)
+            chartRef.current.resize(newW, height)
+          } else {
+            chartRef.current.update('none')
+          }
+          return
         }
-        return
       }
 
-      // ── CREATE: first draw ──────────────────────────────────────────────────
-      // Clear any stale attributes so Chart.js computes dimensions fresh from CSS style.
+      // ── CREATE: first draw (also reached when dataset count changed) ────────
       el.removeAttribute('width')
       el.removeAttribute('height')
+      // Re-apply CSS dimensions — in case only datasets count changed and CSS sizing didn't re-run
+      if (scrollable && wrapRef.current) {
+        const wrapW2 = wrapRef.current.getBoundingClientRect().width
+        const cw = Math.max(labels.length * barWidthPx + Y_AXIS_W + 8, wrapW2 > 0 ? wrapW2 : 0)
+        el.style.width  = cw + 'px'
+        el.style.height = height + 'px'
+      }
 
       const cs    = getComputedStyle(el)
       const muted  = cs.getPropertyValue('--muted').trim()  || '#7a90b0'
