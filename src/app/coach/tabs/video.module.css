@@ -199,20 +199,26 @@ button.annRow:hover .annTs { color: var(--c1); }
   display: block;
 }
 
-.subtitle {
-  position: absolute;
-  bottom: 44px;
-  left: 0;
-  right: 0;
-  text-align: center;
-  font-size: 0.88rem;
-  font-weight: 600;
-  color: #fff;
-  background: rgba(0, 0, 0, 0.6);
-  padding: 5px 12px;
-  border-radius: 6px;
-  margin: 0 12px;
-  pointer-events: none;
+/* Two-channel subtitles: coach = top, nageur = bottom */
+.subtitleTop {
+  position: absolute; top: 8px; left: 0; right: 0;
+  display: flex; flex-direction: column; gap: 4px;
+  margin: 0 12px; pointer-events: none;
+}
+.subtitleBottom {
+  position: absolute; bottom: 44px; left: 0; right: 0;
+  display: flex; flex-direction: column; gap: 4px;
+  margin: 0 12px; pointer-events: none;
+}
+.subtitleCoach {
+  text-align: center; font-size: 0.88rem; font-weight: 600; color: #fff;
+  background: color-mix(in srgb, var(--c1) 85%, #000);
+  padding: 5px 12px; border-radius: 6px;
+}
+.subtitleNageur {
+  text-align: center; font-size: 0.88rem; font-weight: 600; color: #fff;
+  background: color-mix(in srgb, var(--cn) 85%, #000);
+  padding: 5px 12px; border-radius: 6px;
 }
 
 .modalAnns {
@@ -477,6 +483,8 @@ button.annRow:hover .annTs { color: var(--c1); }
   border-radius: 4px;
   flex-shrink: 0;
 }
+.annBadgeCoach  { background: color-mix(in srgb, var(--c1) 14%, transparent); color: var(--c1); }
+.annBadgeNageur { background: color-mix(in srgb, var(--cn) 14%, transparent); color: var(--cn); }
 
 /* ── Confirm ── */
 .confirmOverlay {

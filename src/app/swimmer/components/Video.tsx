@@ -56,10 +56,13 @@ export default function Video({ videos, userId, meta, onVideosChange, showToast 
   const seekAfter = useRef<number | null>(null)
   const [curTime,  setCurTime]  = useState(0)
 
-  const subtitle = useMemo(() => {
-    if (!playVid?.annotations?.length) return null
-    const active = playVid.annotations.filter(a => curTime >= a.t && curTime < a.t + (a.d ?? 3))
-    return active[active.length - 1] ?? null
+  const { subtitlesCoach, subtitlesNageur } = useMemo(() => {
+    const anns   = playVid?.annotations ?? []
+    const active = anns.filter(a => curTime >= a.t && curTime < a.t + (a.d ?? 3))
+    return {
+      subtitlesCoach:  active.filter(a => !a.author || a.author.role === 'coach').slice(-2),
+      subtitlesNageur: active.filter(a => a.author?.role === 'nageur').slice(-2),
+    }
   }, [playVid, curTime])
 
   async function openPlay(v: VideoEntry, seekTo?: number) {
@@ -350,9 +353,14 @@ export default function Video({ videos, userId, meta, onVideosChange, showToast 
                     }}
                     onTimeUpdate={() => setCurTime(videoRef.current?.currentTime ?? 0)}
                   />
-                  {subtitle && (
-                    <div className={`${styles.subtitle}${subtitle.author?.role === 'nageur' ? ' ' + styles.subtitleNageur : ''}`}>
-                      {subtitle.text}
+                  {subtitlesCoach.length > 0 && (
+                    <div className={styles.subtitleTop}>
+                      {subtitlesCoach.map(a => <div key={a.id} className={styles.subtitleCoach}>{a.text}</div>)}
+                    </div>
+                  )}
+                  {subtitlesNageur.length > 0 && (
+                    <div className={styles.subtitleBottom}>
+                      {subtitlesNageur.map(a => <div key={a.id} className={styles.subtitleNageur}>{a.text}</div>)}
                     </div>
                   )}
                 </div>
@@ -407,11 +415,9 @@ export default function Video({ videos, userId, meta, onVideosChange, showToast 
                           {fmtSecs(a.t)}
                         </button>
                         {a.author && (
-                          <span className={styles.annAuthorBadge} style={
-                            a.author.role === 'nageur'
-                              ? { background: 'rgba(249,115,22,.14)', color: '#f97316' }
-                              : { background: 'rgba(21,96,189,.12)', color: '#1560bd' }
-                          }>{a.author.prenom}</span>
+                          <span className={`${styles.annAuthorBadge} ${a.author.role === 'nageur' ? styles.annBadgeNageur : styles.annBadgeCoach}`}>
+                            {a.author.prenom.split(' ')[0] || a.author.prenom}
+                          </span>
                         )}
                         {editAnn?.annId === a.id ? (
                           <div className={styles.annEditRow}>
