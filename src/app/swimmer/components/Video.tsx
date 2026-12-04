@@ -5,6 +5,8 @@ import styles from './video.module.css'
 import { apiFetch } from '@/lib/api'
 import { fmtDate, todayStr } from '../lib/helpers'
 import type { VideoAnnotation, VideoEntry, SwimmerMeta } from '../lib/types'
+import { useLang } from '@/lib/lang-context'
+import { t } from '@/i18n'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -43,6 +45,7 @@ interface Props {
 // ── Component ────────────────────────────────────────────────────────────────
 
 export default function Video({ videos, userId, meta, onVideosChange, showToast }: Props) {
+  const { lang } = useLang()
   const coachVideos = videos.filter(v => v.type !== 'swimmer-upload')
   const myVideos    = videos.filter(v => v.type === 'swimmer-upload')
 
@@ -66,7 +69,7 @@ export default function Video({ videos, userId, meta, onVideosChange, showToast 
   }, [playVid, curTime])
 
   async function openPlay(v: VideoEntry, seekTo?: number) {
-    if (!v.storage_path) { showToast('Vidéo introuvable'); return }
+    if (!v.storage_path) { showToast(t('video.not.found', lang)); return }
     if (seekTo !== undefined) seekAfter.current = seekTo
     setPlayVid(v); setSignedUrl(null); setPlayError(null); setLoadingUrl(true); setCurTime(0)
     try {
@@ -104,7 +107,7 @@ export default function Video({ videos, userId, meta, onVideosChange, showToast 
   function closeUpload() { setUploadOpen(false) }
 
   async function submitUpload() {
-    if (!uploadFile) { setUploadMsg('Sélectionne un fichier vidéo.'); return }
+    if (!uploadFile) { setUploadMsg(t('video.upload.no.file', lang)); return }
     setUploading(true); setUploadMsg('')
     try {
       const videoId = crypto.randomUUID
@@ -158,7 +161,7 @@ export default function Video({ videos, userId, meta, onVideosChange, showToast 
       }
       onVideosChange([...videos, newVid])
       closeUpload()
-      showToast('Vidéo envoyée à ton coach ✓')
+      showToast(t('video.sent', lang))
     } catch (e) {
       setUploadMsg((e as Error).message)
     } finally {
@@ -255,8 +258,8 @@ export default function Video({ videos, userId, meta, onVideosChange, showToast 
 
   function handleDelete(v: VideoEntry) {
     setConfirm({
-      title:   'Supprimer cette vidéo ?',
-      message: v.name || 'Vidéo sans titre',
+      title:   t('video.confirm.del', lang),
+      message: v.name || t('video.untitled', lang),
       onConfirm: () => {
         onVideosChange(videos.filter(x => x.id !== v.id))
         setConfirm(null)
@@ -276,17 +279,17 @@ export default function Video({ videos, userId, meta, onVideosChange, showToast 
     <>
       {/* ── Coach videos ── */}
       <div className={styles.card}>
-        <div className={styles.cardLabel}>Vidéos de mon coach</div>
+        <div className={styles.cardLabel}>{t('video.coach.title', lang)}</div>
         {coachVideos.length === 0 ? (
-          <div className={styles.empty}>Aucune vidéo de ton coach pour le moment.</div>
+          <div className={styles.empty}>{t('video.coach.empty', lang)}</div>
         ) : (
           coachVideos.map(v => (
             <div key={v.id} className={styles.vidRow} onClick={() => openPlay(v)}>
               <div className={styles.vidThumb}><PlayIcon /></div>
               <div className={styles.vidInfo}>
-                <div className={styles.vidName}>{v.name || 'Vidéo'}</div>
+                <div className={styles.vidName}>{v.name || t('video.untitled', lang)}</div>
                 <div className={styles.vidMeta}>
-                  {fmtDate(v.date ?? '')}{v.notes ? ' · ' + v.notes : ''}
+                  {fmtDate(v.date ?? '', lang)}{v.notes ? ' · ' + v.notes : ''}
                 </div>
               </div>
             </div>
@@ -296,17 +299,17 @@ export default function Video({ videos, userId, meta, onVideosChange, showToast 
 
       {/* ── My videos ── */}
       <div className={styles.card}>
-        <div className={styles.cardLabel}>Mes vidéos</div>
+        <div className={styles.cardLabel}>{t('video.my.title', lang)}</div>
         {myVideos.length === 0 ? (
-          <div className={styles.empty}>Tu n'as pas encore envoyé de vidéo.</div>
+          <div className={styles.empty}>{t('video.my.empty', lang)}</div>
         ) : (
           myVideos.map(v => (
             <div key={v.id} className={styles.vidRow} onClick={() => openPlay(v)}>
               <div className={styles.vidThumb}><PlayIcon /></div>
               <div className={styles.vidInfo}>
-                <div className={styles.vidName}>{v.name || 'Vidéo'}</div>
+                <div className={styles.vidName}>{v.name || t('video.untitled', lang)}</div>
                 <div className={styles.vidMeta}>
-                  {fmtDate(v.date ?? '')}{v.notes ? ' · ' + v.notes : ''}
+                  {fmtDate(v.date ?? '', lang)}{v.notes ? ' · ' + v.notes : ''}
                 </div>
               </div>
               {/* × uniquement sur les vidéos uploadées par le nageur */}
@@ -323,7 +326,7 @@ export default function Video({ videos, userId, meta, onVideosChange, showToast 
           style={{ marginTop: 12 }}
           onClick={openUpload}
         >
-          + ENVOYER UNE VIDÉO À MON COACH
+          {t('video.upload.cta', lang)}
         </button>
       </div>
 
@@ -332,10 +335,10 @@ export default function Video({ videos, userId, meta, onVideosChange, showToast 
         <div className={styles.modalBk} onClick={closePlay}>
           <div className={styles.modal} onClick={e => e.stopPropagation()}>
             <div className={styles.modalTitle}>
-              {playVid.name || 'Vidéo'}
+              {playVid.name || t('video.untitled', lang)}
               <button className={styles.modalX} onClick={closePlay}>×</button>
             </div>
-            {loadingUrl && <div className={styles.empty}>Chargement de la vidéo…</div>}
+            {loadingUrl && <div className={styles.empty}>{t('video.loading', lang)}</div>}
             {playError && <div className={`${styles.msg} ${styles.err}`}>{playError}</div>}
             {signedUrl && (
               <>
@@ -370,20 +373,20 @@ export default function Video({ videos, userId, meta, onVideosChange, showToast 
                   </div>
                 )}
                 {annFormTime === null && (
-                  <button className={styles.annBtnAnnotate} onClick={startAnnotate}>+ Annoter</button>
+                  <button className={styles.annBtnAnnotate} onClick={startAnnotate}>{t('video.annotate.btn', lang)}</button>
                 )}
                 {annFormTime !== null && (
                   <div className={styles.annFormCapture}>
-                    <div className={styles.annCapTime}>à {fmtSecs(annFormTime)}</div>
+                    <div className={styles.annCapTime}>@ {fmtSecs(annFormTime)}</div>
                     <div className={styles.annFormRow}>
                       <input
                         type="text" className={styles.annFormText}
-                        placeholder="Ton commentaire…" value={annFormText} autoFocus
+                        placeholder={t('video.ann.placeholder', lang)} value={annFormText} autoFocus
                         onChange={e => setAnnFormText(e.target.value)}
                         onKeyDown={e => { if (e.key === 'Enter') submitAnnotate(); if (e.key === 'Escape') cancelAnnotate() }}
                       />
                       <select className={styles.annDurSelect} value={annFormDur} onChange={e => setAnnFormDur(e.target.value)}>
-                        <option value="3">Ponctuel</option>
+                        <option value="3">{t('video.ann.punctual', lang)}</option>
                         <option value="5">5 s</option>
                         <option value="10">10 s</option>
                         <option value="15">15 s</option>
@@ -391,7 +394,7 @@ export default function Video({ videos, userId, meta, onVideosChange, showToast 
                         <option value="30">30 s</option>
                         <option value="45">45 s</option>
                         <option value="60">1 min</option>
-                        <option value="custom">Personnalisé</option>
+                        <option value="custom">{t('video.ann.custom', lang)}</option>
                       </select>
                       {annFormDur === 'custom' && (
                         <input type="number" className={styles.annCustomDur} placeholder="sec"
@@ -402,7 +405,7 @@ export default function Video({ videos, userId, meta, onVideosChange, showToast 
                         onClick={submitAnnotate} disabled={!annFormText.trim()}>OK</button>
                       <button className={`${styles.btn} ${styles.btnOutline}`}
                         style={{ padding: '8px 10px', fontSize: '0.85rem' }}
-                        onClick={cancelAnnotate}>Annuler</button>
+                        onClick={cancelAnnotate}>{t('cancel', lang)}</button>
                     </div>
                   </div>
                 )}
@@ -426,7 +429,7 @@ export default function Video({ videos, userId, meta, onVideosChange, showToast 
                               onKeyDown={e => { if (e.key === 'Enter') submitEditAnn(); if (e.key === 'Escape') setEditAnn(null) }} />
                             <select className={styles.annDurSelect} value={editAnn.dur}
                               onChange={e => setEditAnn(prev => prev ? { ...prev, dur: e.target.value } : prev)}>
-                              <option value="3">Ponctuel</option>
+                              <option value="3">{t('video.ann.punctual', lang)}</option>
                               <option value="5">5 s</option>
                               <option value="10">10 s</option>
                               <option value="15">15 s</option>
@@ -434,7 +437,7 @@ export default function Video({ videos, userId, meta, onVideosChange, showToast 
                               <option value="30">30 s</option>
                               <option value="45">45 s</option>
                               <option value="60">1 min</option>
-                              <option value="custom">Personnalisé</option>
+                              <option value="custom">{t('video.ann.custom', lang)}</option>
                             </select>
                             {editAnn.dur === 'custom' && (
                               <input type="number" className={styles.annCustomDur} placeholder="sec"
@@ -476,24 +479,24 @@ export default function Video({ videos, userId, meta, onVideosChange, showToast 
         <div className={styles.modalBk} onClick={closeUpload}>
           <div className={styles.modal} onClick={e => e.stopPropagation()}>
             <div className={styles.modalTitle}>
-              Envoyer une vidéo
+              {t('video.upload.modal', lang)}
               <button className={styles.modalX} onClick={closeUpload}>×</button>
             </div>
-            <label className={styles.fLabel}>Fichier vidéo</label>
+            <label className={styles.fLabel}>{t('video.upload.file', lang)}</label>
             <input
               type="file" accept="video/*" className={styles.fInput}
               onChange={e => setUploadFile(e.target.files?.[0] ?? null)}
             />
-            <label className={styles.fLabel}>Titre</label>
+            <label className={styles.fLabel}>{t('video.upload.name', lang)}</label>
             <input
               type="text" className={styles.fInput}
-              placeholder="ex: Virage crawl"
+              placeholder={t('video.upload.name.ph', lang)}
               value={uploadName} onChange={e => setUploadName(e.target.value)}
             />
-            <label className={styles.fLabel}>Commentaire pour le coach</label>
+            <label className={styles.fLabel}>{t('video.upload.comment', lang)}</label>
             <textarea
               className={`${styles.fInput} ${styles.fTextarea}`}
-              rows={3} placeholder="Optionnel"
+              rows={3} placeholder={t('video.upload.optional', lang)}
               value={uploadNotes} onChange={e => setUploadNotes(e.target.value)}
             />
             {uploadMsg && <div className={`${styles.msg} ${styles.err}`}>{uploadMsg}</div>}
@@ -502,7 +505,7 @@ export default function Video({ videos, userId, meta, onVideosChange, showToast 
               style={{ marginTop: 4 }}
               onClick={submitUpload} disabled={uploading}
             >
-              {uploading ? 'ENVOI EN COURS…' : 'ENVOYER'}
+              {uploading ? t('video.uploading', lang) : t('video.upload.send', lang)}
             </button>
           </div>
         </div>
@@ -515,11 +518,11 @@ export default function Video({ videos, userId, meta, onVideosChange, showToast 
         return (
           <div className={styles.confirmOverlay} onClick={() => setConfirmAnn(null)}>
             <div className={styles.confirmBox} onClick={e => e.stopPropagation()}>
-              <div className={styles.confirmTitle}>Supprimer cette annotation ?</div>
+              <div className={styles.confirmTitle}>{t('video.confirm.ann', lang)}</div>
               <div className={styles.confirmMsg}>{ann ? `${fmtSecs(ann.t)} — ${ann.text}` : ''}</div>
               <div className={styles.confirmBtns}>
-                <button className={styles.confirmCancel} onClick={() => setConfirmAnn(null)}>Annuler</button>
-                <button className={styles.confirmDelete} onClick={doDelAnnotation}>Supprimer</button>
+                <button className={styles.confirmCancel} onClick={() => setConfirmAnn(null)}>{t('cancel', lang)}</button>
+                <button className={styles.confirmDelete} onClick={doDelAnnotation}>{t('delete', lang)}</button>
               </div>
             </div>
           </div>
@@ -534,10 +537,10 @@ export default function Video({ videos, userId, meta, onVideosChange, showToast 
             <div className={styles.confirmMsg}>{confirm.message}</div>
             <div className={styles.confirmBtns}>
               <button className={styles.confirmCancel} onClick={() => setConfirm(null)}>
-                Annuler
+                {t('cancel', lang)}
               </button>
               <button className={styles.confirmDelete} onClick={confirm.onConfirm}>
-                Supprimer
+                {t('delete', lang)}
               </button>
             </div>
           </div>

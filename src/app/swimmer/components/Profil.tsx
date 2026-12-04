@@ -5,8 +5,8 @@ import { createClient } from '@supabase/supabase-js'
 import styles from './profil.module.css'
 import type { SwimmerMeta } from '../lib/types'
 import { useLang } from '@/lib/lang-context'
-import { t } from '@/lib/i18n'
-import type { Lang } from '@/lib/i18n'
+import { t } from '@/i18n'
+import type { Lang } from '@/i18n'
 
 const SB_URL  = 'https://girspxdolhsuvmkkgngb.supabase.co'
 const SB_ANON = 'sb_publishable_0g2OLZxdskIL3tSUllA5vQ_2WNKpFLv'
@@ -37,7 +37,7 @@ export default function Profil({
   const [profileLoading, setProfileLoading] = useState(false)
 
   async function saveProfile() {
-    if (!firstName.trim()) { setProfileMsg({ text: 'Prénom requis.', ok: false }); return }
+    if (!firstName.trim()) { setProfileMsg({ text: t('profil.firstname.req', lang), ok: false }); return }
     setProfileLoading(true); setProfileMsg(null)
     const { error } = await sb.auth.updateUser({
       data: { firstName: firstName.trim(), lastName: lastName.trim() },
@@ -45,7 +45,7 @@ export default function Profil({
     setProfileLoading(false)
     if (error) { setProfileMsg({ text: error.message, ok: false }); return }
     onMetaChange({ firstName: firstName.trim(), lastName: lastName.trim() })
-    setProfileMsg({ text: 'Profil mis à jour ✓', ok: true })
+    setProfileMsg({ text: t('profil.saved', lang), ok: true })
   }
 
   // ── Langue ────────────────────────────────────────────────────────────────
@@ -78,7 +78,7 @@ export default function Profil({
     setLocalC1(clubColors.c1); setLocalC2(clubColors.c2)
     onColorsChange(clubColors)
     sb.auth.updateUser({ data: { swimmerColor1: null, swimmerColor2: null } }).catch(() => {})
-    showToast('Couleurs du club restaurées ✓')
+    showToast(t('profil.colors.reset.ok', lang))
   }
 
   // ── Mot de passe ──────────────────────────────────────────────────────────
@@ -89,14 +89,14 @@ export default function Profil({
 
   async function changePassword() {
     setPwMsg(null)
-    if (pw1.length < 6) { setPwMsg({ text: 'Minimum 6 caractères.', ok: false }); return }
-    if (pw1 !== pw2) { setPwMsg({ text: 'Les mots de passe ne correspondent pas.', ok: false }); return }
+    if (pw1.length < 6) { setPwMsg({ text: t('err.pw.min', lang), ok: false }); return }
+    if (pw1 !== pw2) { setPwMsg({ text: t('err.pw.mismatch', lang), ok: false }); return }
     setPwLoading(true)
     const { error } = await sb.auth.updateUser({ password: pw1 })
     setPwLoading(false)
     if (error) { setPwMsg({ text: error.message, ok: false }); return }
     setPw1(''); setPw2('')
-    setPwMsg({ text: 'Mot de passe modifié ✓', ok: true })
+    setPwMsg({ text: t('profil.pw.ok', lang), ok: true })
   }
 
   // ── Render ────────────────────────────────────────────────────────────────
@@ -104,21 +104,21 @@ export default function Profil({
     <>
       {/* ── Profil ── */}
       <div className={styles.card}>
-        <div className={styles.cardLabel}>Profil</div>
-        <label className={styles.fLabel}>Email</label>
+        <div className={styles.cardLabel}>{t('profil.title', lang)}</div>
+        <label className={styles.fLabel}>{t('login.field.email', lang)}</label>
         <div className={styles.emailDisplay}>{email}</div>
         <div className={styles.setRow}>
           <div>
-            <label className={styles.fLabel}>Prénom</label>
+            <label className={styles.fLabel}>{t('login.field.firstname', lang)}</label>
             <input
-              type="text" className={styles.fInput} placeholder="Prénom"
+              type="text" className={styles.fInput} placeholder={t('login.field.firstname', lang)}
               value={firstName} onChange={e => setFirstName(e.target.value)}
             />
           </div>
           <div>
-            <label className={styles.fLabel}>Nom</label>
+            <label className={styles.fLabel}>{t('login.field.lastname', lang)}</label>
             <input
-              type="text" className={styles.fInput} placeholder="Nom"
+              type="text" className={styles.fInput} placeholder={t('login.field.lastname', lang)}
               value={lastName} onChange={e => setLastName(e.target.value)}
             />
           </div>
@@ -127,7 +127,7 @@ export default function Profil({
           className={`${styles.btn} ${styles.btnPrimary} ${styles.btnBlock}`}
           onClick={saveProfile} disabled={profileLoading}
         >
-          {profileLoading ? 'ENREGISTREMENT…' : 'ENREGISTRER'}
+          {profileLoading ? t('profil.saving', lang) : t('save', lang)}
         </button>
         {profileMsg && (
           <div className={`${styles.msg} ${profileMsg.ok ? styles.ok : styles.err}`}>
@@ -152,30 +152,30 @@ export default function Profil({
 
       {/* ── Thème ── */}
       <div className={styles.card}>
-        <div className={styles.cardLabel}>Thème</div>
+        <div className={styles.cardLabel}>{t('profil.theme', lang)}</div>
         <div className={styles.themeBtns}>
           <button
             className={`${styles.themeBtn} ${theme === 'light' ? styles.themeBtnActive : ''}`}
             onClick={() => handleTheme('light')}
           >
-            ☀️ Clair
+            {t('profil.theme.light', lang)}
           </button>
           <button
             className={`${styles.themeBtn} ${theme === 'dark' ? styles.themeBtnActive : ''}`}
             onClick={() => handleTheme('dark')}
           >
-            🌙 Sombre
+            {t('profil.theme.dark', lang)}
           </button>
         </div>
       </div>
 
       {/* ── Couleurs ── */}
       <div className={styles.card}>
-        <div className={styles.cardLabel}>Mes couleurs</div>
-        <div className={styles.cardSub}>Personnalise ton espace — n'impacte que ton compte.</div>
+        <div className={styles.cardLabel}>{t('profil.colors', lang)}</div>
+        <div className={styles.cardSub}>{t('profil.colors.sub', lang)}</div>
         <div className={styles.setRow} style={{ marginTop: 12 }}>
           <div>
-            <label className={styles.fLabel}>Couleur principale</label>
+            <label className={styles.fLabel}>{t('profil.colors.c1', lang)}</label>
             <input
               type="color" className={styles.colorInput}
               value={localC1}
@@ -183,7 +183,7 @@ export default function Profil({
             />
           </div>
           <div>
-            <label className={styles.fLabel}>Couleur secondaire</label>
+            <label className={styles.fLabel}>{t('profil.colors.c2', lang)}</label>
             <input
               type="color" className={styles.colorInput}
               value={localC2}
@@ -195,21 +195,21 @@ export default function Profil({
           className={`${styles.btn} ${styles.btnOutline} ${styles.btnBlock}`}
           onClick={resetColors}
         >
-          REVENIR AUX COULEURS DU CLUB
+          {t('profil.colors.reset', lang)}
         </button>
       </div>
 
       {/* ── Mot de passe ── */}
       <div className={styles.card}>
-        <div className={styles.cardLabel}>Mot de passe</div>
+        <div className={styles.cardLabel}>{t('profil.pw', lang)}</div>
         <input
           type="password" className={styles.fInput}
-          placeholder="Nouveau mot de passe" autoComplete="new-password"
+          placeholder={t('profil.pw.new', lang)} autoComplete="new-password"
           value={pw1} onChange={e => setPw1(e.target.value)}
         />
         <input
           type="password" className={styles.fInput}
-          placeholder="Confirmer le mot de passe" autoComplete="new-password"
+          placeholder={t('profil.pw.confirm', lang)} autoComplete="new-password"
           value={pw2} onChange={e => setPw2(e.target.value)}
           style={{ marginTop: 8 }}
         />
@@ -223,22 +223,22 @@ export default function Profil({
           style={{ marginTop: 4 }}
           onClick={changePassword} disabled={pwLoading}
         >
-          {pwLoading ? 'MODIFICATION…' : 'CHANGER MON MOT DE PASSE'}
+          {pwLoading ? t('profil.pw.changing', lang) : t('profil.pw.change', lang)}
         </button>
       </div>
 
       {/* ── Wearables ── */}
       <div className={styles.card}>
-        <div className={styles.cardLabel}>Wearables</div>
+        <div className={styles.cardLabel}>{t('profil.wearables', lang)}</div>
         <div className={styles.phBtns}>
           <button
             className={`${styles.btn} ${styles.btnOutline}`}
-            onClick={() => showToast('Whoop — Bientôt disponible')}
-          >CONNECTER WHOOP</button>
+            onClick={() => showToast(t('profil.whoop.soon', lang))}
+          >{t('profil.whoop.btn', lang)}</button>
           <button
             className={`${styles.btn} ${styles.btnOutline}`}
-            onClick={() => showToast('Oura — Bientôt disponible')}
-          >CONNECTER OURA</button>
+            onClick={() => showToast(t('profil.oura.soon', lang))}
+          >{t('profil.oura.btn', lang)}</button>
         </div>
       </div>
 
@@ -247,7 +247,7 @@ export default function Profil({
         className={`${styles.btn} ${styles.btnDanger} ${styles.btnBlock}`}
         onClick={onLogout}
       >
-        SE DÉCONNECTER
+        {t('profil.logout', lang)}
       </button>
     </>
   )

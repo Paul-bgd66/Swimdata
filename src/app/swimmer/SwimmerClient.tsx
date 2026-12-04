@@ -12,6 +12,8 @@ import Historique from './components/Historique'
 import Dashboard from './components/Dashboard'
 import styles from './swimmer.module.css'
 import type { HrvEntry, PoidsEntry, Perf, SwimmerMeta, VideoEntry, SessionEntry } from './lib/types'
+import { useLang } from '@/lib/lang-context'
+import { t } from '@/i18n'
 
 const SB_URL  = 'https://girspxdolhsuvmkkgngb.supabase.co'
 const SB_ANON = 'sb_publishable_0g2OLZxdskIL3tSUllA5vQ_2WNKpFLv'
@@ -23,10 +25,9 @@ function sameName(a: string, b: string) {
   return a.trim().toLowerCase() === b.trim().toLowerCase()
 }
 
-const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
+const TABS_DEF: { id: Tab; icon: React.ReactNode }[] = [
   {
     id: 'dashboard',
-    label: 'Accueil',
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
         <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
@@ -36,7 +37,6 @@ const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   },
   {
     id: 'training',
-    label: 'Entraîn.',
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
         <rect x="3" y="4" width="18" height="18" rx="2"/>
@@ -48,7 +48,6 @@ const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   },
   {
     id: 'perf',
-    label: 'Perfs',
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
         <circle cx="12" cy="12" r="10"/>
@@ -58,7 +57,6 @@ const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   },
   {
     id: 'video',
-    label: 'Vidéo',
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
         <polygon points="23 7 16 12 23 17 23 7"/>
@@ -68,7 +66,6 @@ const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   },
   {
     id: 'sante',
-    label: 'Santé',
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
         <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
@@ -77,7 +74,6 @@ const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   },
   {
     id: 'settings',
-    label: 'Réglages',
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
         <circle cx="12" cy="12" r="3"/>
@@ -87,8 +83,21 @@ const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   },
 ]
 
+function tabLabel(id: Tab, lang: string): string {
+  const map: Record<Tab, string> = {
+    dashboard: t('swimmer.tab.dashboard', lang),
+    training:  t('swimmer.tab.training',  lang),
+    perf:      t('nav.perf',              lang),
+    video:     t('nav.video',             lang),
+    sante:     t('swimmer.tab.sante',     lang),
+    settings:  t('nav.settings',         lang),
+  }
+  return map[id]
+}
+
 export default function SwimmerClient() {
   const router = useRouter()
+  const { lang } = useLang()
 
   const [status, setStatus] = useState<'loading' | 'ready' | 'error' | 'disabled'>('loading')
   const [errorMsg, setErrorMsg] = useState('')
@@ -284,13 +293,13 @@ export default function SwimmerClient() {
     return (
       <div className={styles.loadingScreen} style={{ flexDirection: 'column', gap: 12 }}>
         <span style={{ fontSize: '1.5rem' }}>🔒</span>
-        <span>Ce compte a été désactivé par votre coach.</span>
+        <span>{t('err.account.disabled', lang)}</span>
       </div>
     )
   }
 
   if (status === 'error') {
-    return <div className={styles.loadingScreen}>ERREUR — {errorMsg}</div>
+    return <div className={styles.loadingScreen}>{t('error', lang).toUpperCase()} — {errorMsg}</div>
   }
 
   return (
@@ -303,7 +312,7 @@ export default function SwimmerClient() {
       <header className={styles.hdr}>
         <span className={styles.hdrLogo}>SWIMDATA</span>
         <span className={styles.hdrName}>{meta.firstName || swimmerNom}</span>
-        <button className={styles.hdrOut} onClick={handleLogout} title="Se déconnecter">
+        <button className={styles.hdrOut} onClick={handleLogout} title={t('logout', lang)}>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
             <polyline points="16 17 21 12 16 7"/>
@@ -314,14 +323,14 @@ export default function SwimmerClient() {
 
       {/* ── Nav ── */}
       <nav className={styles.nav}>
-        {TABS.map(t => (
+        {TABS_DEF.map(tab => (
           <button
-            key={t.id}
-            className={`${styles.navItem} ${activeTab === t.id ? styles.navActive : ''}`}
-            onClick={() => setActiveTab(t.id)}
+            key={tab.id}
+            className={`${styles.navItem} ${activeTab === tab.id ? styles.navActive : ''}`}
+            onClick={() => setActiveTab(tab.id)}
           >
-            {t.icon}
-            <span>{t.label}</span>
+            {tab.icon}
+            <span>{tabLabel(tab.id, lang)}</span>
           </button>
         ))}
       </nav>
@@ -332,7 +341,7 @@ export default function SwimmerClient() {
 
           {activeTab === 'perf' && (
             <>
-              <div className={styles.pageTitle}>Performances</div>
+              <div className={styles.pageTitle}>{t('swimmer.page.perfs', lang)}</div>
               <Performances
                 perfs={perfs}
                 swimmerNom={swimmerNom}
@@ -345,7 +354,7 @@ export default function SwimmerClient() {
 
           {activeTab === 'sante' && (
             <>
-              <div className={styles.pageTitle}>Santé</div>
+              <div className={styles.pageTitle}>{t('swimmer.tab.sante', lang)}</div>
               <Sante
                 hrv={hrv}
                 poids={poids}
@@ -361,7 +370,7 @@ export default function SwimmerClient() {
 
           {activeTab === 'video' && (
             <>
-              <div className={styles.pageTitle}>Vidéo</div>
+              <div className={styles.pageTitle}>{t('nav.video', lang)}</div>
               <Video
                 videos={videos}
                 userId={userId}
@@ -374,7 +383,7 @@ export default function SwimmerClient() {
 
           {activeTab === 'settings' && (
             <>
-              <div className={styles.pageTitle}>Réglages</div>
+              <div className={styles.pageTitle}>{t('nav.settings', lang)}</div>
               <Profil
                 meta={meta}
                 email={email}
@@ -392,7 +401,7 @@ export default function SwimmerClient() {
 
           {activeTab === 'dashboard' && (
             <>
-              <div className={styles.pageTitle}>Accueil</div>
+              <div className={styles.pageTitle}>{t('swimmer.tab.dashboard', lang)}</div>
               <Dashboard
                 meta={meta}
                 sessions={sessions}
@@ -404,7 +413,7 @@ export default function SwimmerClient() {
 
           {activeTab === 'training' && (
             <>
-              <div className={styles.pageTitle}>Entraînements</div>
+              <div className={styles.pageTitle}>{t('swimmer.page.training', lang)}</div>
               <Historique sessions={sessions} intColors={intColors} intLabels={intLabels} />
             </>
           )}
@@ -412,7 +421,7 @@ export default function SwimmerClient() {
           {activeTab !== 'perf' && activeTab !== 'sante' && activeTab !== 'video'
             && activeTab !== 'settings' && activeTab !== 'training'
             && activeTab !== 'dashboard' && (
-            <div className={styles.placeholder}>Bientôt disponible</div>
+            <div className={styles.placeholder}>{t('swimmer.soon', lang)}</div>
           )}
 
         </div>

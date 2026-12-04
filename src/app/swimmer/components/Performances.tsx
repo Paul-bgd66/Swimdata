@@ -8,6 +8,8 @@ import type { Perf, SwimmerMeta } from '../lib/types'
 import FfnImportModal from '@/components/ui/FfnImportModal'
 import PeriodSelector, { defaultPeriod, filterByPeriod } from '@/components/ui/PeriodSelector'
 import HistPerfChart from '@/components/ui/HistPerfChart'
+import { useLang } from '@/lib/lang-context'
+import { t } from '@/i18n'
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -27,12 +29,15 @@ const EPREUVES_50 = [
   { nage: '4nages',   distances: [200, 400] },
 ]
 
-const NAGE_LABELS: Record<string, string> = {
-  crawl: 'Crawl',
-  dos: 'Dos',
-  brasse: 'Brasse',
-  papillon: 'Papillon',
-  '4nages': '4 Nages',
+function nageLabel(nage: string, lang: string): string {
+  const map: Record<string, string> = {
+    crawl:    t('stroke.crawl',    lang),
+    dos:      t('stroke.dos',      lang),
+    brasse:   t('stroke.brasse',   lang),
+    papillon: t('stroke.papillon', lang),
+    '4nages': t('stroke.qnages',   lang),
+  }
+  return map[nage] ?? nage
 }
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -63,6 +68,7 @@ interface Props {
 // ── Component ────────────────────────────────────────────────────────────────
 
 export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, showToast }: Props) {
+  const { lang } = useLang()
   const [bassin, setBassinState] = useState<25 | 50>(25)
   const [histModal, setHistModal] = useState<HistModalState | null>(null)
   const [addModal, setAddModal] = useState<AddModalOpen | null>(null)
@@ -131,8 +137,8 @@ export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, s
   }
 
   async function submitQuickAdd() {
-    if (!histModal || !qaDate || !qaTemps) { setQaErr('Date et temps requis.'); return }
-    if (parseTemps(qaTemps) === Infinity) { setQaErr('Format invalide (ex: 1:02.45)'); return }
+    if (!histModal || !qaDate || !qaTemps) { setQaErr(t('perf.err.dt', lang)); return }
+    if (parseTemps(qaTemps) === Infinity) { setQaErr(t('perf.err.fmt', lang)); return }
     setQaLoading(true); setQaErr('')
     try {
       const r = await apiFetch('/api/performances', {
@@ -146,7 +152,7 @@ export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, s
       if (!r.ok) throw new Error(data.error || 'Erreur serveur')
       onPerfsChange([...perfs, { bassin, nage: histModal.nage, distance: histModal.distance, temps: qaTemps, date: qaDate, note: '' }])
       setQaOpen(false); setQaTemps('')
-      showToast('Performance enregistrée ✓')
+      showToast(t('perf.saved', lang))
     } catch (e) {
       setQaErr((e as Error).message)
     } finally {
@@ -156,8 +162,8 @@ export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, s
 
   function handleDeletePerf(p: Perf) {
     setConfirm({
-      title: 'Supprimer cette performance ?',
-      message: `${p.temps} — ${fmtDate(p.date)}`,
+      title: t('perf.confirm', lang),
+      message: `${p.temps} — ${fmtDate(p.date, lang)}`,
       onConfirm: () => {
         const next = perfs.filter(
           x =>
@@ -204,13 +210,13 @@ export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, s
 
   function getEpOptions(b: 25 | 50) {
     const list = b === 25 ? EPREUVES_25 : EPREUVES_50
-    return list.flatMap(e => e.distances.map(d => ({ value: `${e.nage}_${d}`, label: `${NAGE_LABELS[e.nage]} ${d}m` })))
+    return list.flatMap(e => e.distances.map(d => ({ value: `${e.nage}_${d}`, label: `${nageLabel(e.nage, lang)} ${d}m` })))
   }
 
   async function submitAddPerf() {
     setApErr('')
-    if (!apDate || !apTemps) { setApErr('Date et temps requis.'); return }
-    if (parseTemps(apTemps) === Infinity) { setApErr('Format de temps invalide (ex: 1:02.45).'); return }
+    if (!apDate || !apTemps) { setApErr(t('perf.err.dt', lang)); return }
+    if (parseTemps(apTemps) === Infinity) { setApErr(t('perf.err.fmt2', lang)); return }
     const [nage, distStr] = apEpreuve.split('_')
     const distance = parseInt(distStr, 10)
     setApLoading(true)
@@ -227,7 +233,7 @@ export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, s
       const newPerf: Perf = { bassin: apBassin, nage, distance, temps: apTemps, date: apDate, note: '' }
       onPerfsChange([...perfs, newPerf])
       closeAddModal()
-      showToast('Performance enregistrée ✓')
+      showToast(t('perf.saved', lang))
     } catch (e) {
       setApErr((e as Error).message)
     } finally {
@@ -256,13 +262,13 @@ export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, s
           className={`${styles.bassinBtn} ${bassin === 25 ? styles.active : ''}`}
           onClick={() => handleSetBassin(25)}
         >
-          BASSIN 25M
+          {t('perf.pool25', lang)}
         </button>
         <button
           className={`${styles.bassinBtn} ${bassin === 50 ? styles.active : ''}`}
           onClick={() => handleSetBassin(50)}
         >
-          BASSIN 50M
+          {t('perf.pool50', lang)}
         </button>
       </div>
 
@@ -277,7 +283,7 @@ export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, s
                 className={styles.perfRow}
                 onClick={() => openHistModal(e.nage, d)}
               >
-                <div className={styles.perfEp}>{NAGE_LABELS[e.nage]} {d}m</div>
+                <div className={styles.perfEp}>{nageLabel(e.nage, lang)} {d}m</div>
                 <div className={styles.perfTime}>
                   <span className={styles.tag}>SB</span>
                   {sb ? sb.temps : '—'}
@@ -294,10 +300,10 @@ export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, s
 
       {/* ── Buttons ── */}
       <button className={styles.addBtn} onClick={openAddModal}>
-        + AJOUTER UNE PERF
+        {t('perf.add.btn', lang)}
       </button>
       <button className={styles.ffnBtn} onClick={() => setFfnOpen(true)}>
-        IMPORTER DEPUIS LA FFN
+        {t('perf.import.ffn', lang)}
       </button>
 
       {/* ── History modal ── */}
@@ -310,26 +316,26 @@ export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, s
           <div className={styles.modalBk} onClick={closeHistModal}>
             <div className={styles.modal} onClick={e => e.stopPropagation()}>
               <div className={styles.modalTitle}>
-                {NAGE_LABELS[histModal.nage] || histModal.nage} {histModal.distance}m — {bassin}m
+                {nageLabel(histModal.nage, lang)} {histModal.distance}m — {bassin}m
               </div>
               {histPbPerf && (
                 <div className={styles.pbBanner}>
-                  PB : {histPbPerf.temps} — {fmtDate(histPbPerf.date)}
+                  PB : {histPbPerf.temps} — {fmtDate(histPbPerf.date, lang)}
                 </div>
               )}
               <PeriodSelector value={histPeriod} onChange={setHistPeriod} />
               {tooFew && (
-                <div className={styles.empty}>Pas assez de temps sur cette période.</div>
+                <div className={styles.empty}>{t('perf.empty.toofew', lang)}</div>
               )}
               {!tooFew && histPerfs.length >= 1 && <HistPerfChart perfs={chartPerfs} pbSeconds={pbSeconds} color="var(--c1)" days={histPeriod} />}
               {allHistPerfs.length === 0 ? (
-                <div className={styles.empty}>Aucune performance enregistrée.</div>
+                <div className={styles.empty}>{t('perf.empty.none', lang)}</div>
               ) : histPerfs.length === 0 && !tooFew ? (
-                <div className={styles.empty}>Aucune performance sur cette période.</div>
+                <div className={styles.empty}>{t('perf.empty.period', lang)}</div>
               ) : (
                 histPerfs.map((p, i) => (
                   <div key={i} className={styles.histRow}>
-                    <div className={styles.histDate}>{fmtDate(p.date)} <span className={styles.histBassin}>{p.bassin}m</span></div>
+                    <div className={styles.histDate}>{fmtDate(p.date, lang)} <span className={styles.histBassin}>{p.bassin}m</span></div>
                     <div className={styles.histBadges}>
                       {pb && p.temps === pb.temps && p.date === pb.date && <span className={styles.histBadgePb}>PB</span>}
                       {sb && p.temps === sb.temps && p.date === sb.date && <span className={styles.histBadgeSb}>SB</span>}
@@ -342,23 +348,23 @@ export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, s
               {/* Quick-add */}
               {!qaOpen ? (
                 <button className={styles.histAddBtn} onClick={() => { setQaDate(todayStr()); setQaTemps(''); setQaErr(''); setQaOpen(true) }}>
-                  + Ajouter un temps
+                  {t('perf.quickadd.btn', lang)}
                 </button>
               ) : (
                 <div className={styles.histQuickAdd}>
                   <span className={styles.fLabel}>Date</span>
                   <input type="date" className={styles.fInput} value={qaDate} onChange={e => setQaDate(e.target.value)} />
-                  <span className={styles.fLabel}>Temps (ex : 1:02.45)</span>
+                  <span className={styles.fLabel}>{t('perf.time.placeholder', lang)}</span>
                   <input type="text" className={styles.fInput} placeholder="1:02.45" inputMode="decimal"
                     value={qaTemps}
                     onChange={e => setQaTemps(e.target.value)}
                     onKeyDown={e => e.key === 'Enter' && submitQuickAdd()} />
                   {qaErr && <div className={styles.fErr}>{qaErr}</div>}
                   <div className={styles.histQuickAddBtns}>
-                    <button className={styles.histCancelBtn} onClick={() => setQaOpen(false)}>Annuler</button>
+                    <button className={styles.histCancelBtn} onClick={() => setQaOpen(false)}>{t('cancel', lang)}</button>
                     <button className={styles.submitBtn} style={{ flex: 1, marginTop: 0 }}
                       onClick={submitQuickAdd} disabled={qaLoading}>
-                      {qaLoading ? '…' : 'Enregistrer'}
+                      {qaLoading ? '…' : t('save', lang)}
                     </button>
                   </div>
                 </div>
@@ -372,9 +378,9 @@ export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, s
       {addModal && (
         <div className={styles.modalBk} onClick={closeAddModal}>
           <div className={styles.modal} onClick={e => e.stopPropagation()}>
-            <div className={styles.modalTitle}>Ajouter une performance</div>
+            <div className={styles.modalTitle}>{t('perf.add.title', lang)}</div>
 
-            <div className={styles.fLabel}>Bassin</div>
+            <div className={styles.fLabel}>{t('perf.pool.label', lang)}</div>
             <select
               className={styles.fSelect}
               value={apBassin}
@@ -388,7 +394,7 @@ export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, s
               <option value="50">50 m</option>
             </select>
 
-            <div className={styles.fLabel}>Épreuve</div>
+            <div className={styles.fLabel}>{t('perf.event', lang)}</div>
             <select
               className={styles.fSelect}
               value={apEpreuve}
@@ -407,7 +413,7 @@ export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, s
               onChange={e => setApDate(e.target.value)}
             />
 
-            <div className={styles.fLabel}>Temps</div>
+            <div className={styles.fLabel}>{t('perf.time.label', lang)}</div>
             <input
               type="text"
               className={styles.fInput}
@@ -425,7 +431,7 @@ export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, s
               onClick={submitAddPerf}
               disabled={apLoading}
             >
-              {apLoading ? 'ENREGISTREMENT…' : 'ENREGISTRER'}
+              {apLoading ? t('perf.saving', lang) : t('save', lang)}
             </button>
           </div>
         </div>
@@ -451,10 +457,10 @@ export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, s
             <div className={styles.confirmMsg}>{confirm.message}</div>
             <div className={styles.confirmBtns}>
               <button className={styles.confirmCancel} onClick={() => setConfirm(null)}>
-                Annuler
+                {t('cancel', lang)}
               </button>
               <button className={styles.confirmDelete} onClick={confirm.onConfirm}>
-                Supprimer
+                {t('delete', lang)}
               </button>
             </div>
           </div>

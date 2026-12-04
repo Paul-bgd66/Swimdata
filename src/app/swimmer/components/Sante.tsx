@@ -5,16 +5,19 @@ import styles from './sante.module.css'
 import { apiFetch } from '@/lib/api'
 import { fmtDate, todayStr } from '../lib/helpers'
 import type { HrvEntry, PoidsEntry, SwimmerMeta } from '../lib/types'
+import { useLang } from '@/lib/lang-context'
+import { t, tn } from '@/i18n'
 
 // ── Mini chart — Chart.js chargé dynamiquement (safe SSR) ────────────────────
 
 interface MiniChartProps {
   data:       { date: string; value: number }[]
   color:      string
+  lang:       string
   lastKnown?: { value: number; date: string } | null
 }
 
-function MiniChart({ data, color, lastKnown }: MiniChartProps) {
+function MiniChart({ data, color, lang, lastKnown }: MiniChartProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const chartRef  = useRef<any>(null)
 
@@ -66,10 +69,10 @@ function MiniChart({ data, color, lastKnown }: MiniChartProps) {
   if (data.length === 0) {
     return (
       <div className={styles.chartEmpty}>
-        Aucune mesure récente
+        {t('sante.chart.none', lang)}
         {lastKnown != null && (
           <span className={styles.chartLastVal}>
-            {' · '}dernière&nbsp;: {lastKnown.value}&nbsp;({fmtDate(lastKnown.date)})
+            {' · '}{t('sante.chart.last', lang)}&nbsp;: {lastKnown.value}&nbsp;({fmtDate(lastKnown.date, lang)})
           </span>
         )}
       </div>
@@ -112,6 +115,7 @@ export default function Sante({
   hrv, poids, swimmerNom, meta,
   onHrvChange, onPoidsChange, showToast, colors,
 }: Props) {
+  const { lang } = useLang()
 
   const [hrvDate,    setHrvDate]    = useState(todayStr)
   const [manualVal,  setManualVal]  = useState('')
@@ -130,8 +134,8 @@ export default function Sante({
   // ── RR file → RMSSD ───────────────────────────────────────────────────────
 
   async function processRRFile(file: File) {
-    if (!hrvDate) { setHrvMsg({ text: 'Sélectionne une date.', type: 'err' }); return }
-    setHrvMsg({ text: 'Analyse en cours…', type: 'mute' })
+    if (!hrvDate) { setHrvMsg({ text: t('sante.hrv.no.date', lang), type: 'err' }); return }
+    setHrvMsg({ text: t('sante.hrv.analyzing', lang), type: 'mute' })
     try {
       const text  = await file.text()
       const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n')
@@ -143,7 +147,7 @@ export default function Sante({
         if (!isNaN(v) && v >= 300 && v <= 2000) rr.push(v)
       })
       if (rr.length < 50) {
-        setHrvMsg({ text: `⚠️ Fichier insuffisant — ${rr.length} intervalles (minimum 50).`, type: 'err' })
+        setHrvMsg({ text: t('sante.hrv.insuf', lang).replace('{n}', String(rr.length)), type: 'err' })
         return
       }
       const diffs = rr.slice(1).map((v, i) => v - rr[i])
@@ -152,7 +156,7 @@ export default function Sante({
       ) / 10
       await persistHrv(rmssd, 'rr')
       if (fileInputRef.current) fileInputRef.current.value = ''
-      setHrvMsg({ text: `RMSSD ${rmssd} ms enregistré ✓`, type: 'ok' })
+      setHrvMsg({ text: t('sante.hrv.saved', lang).replace('{val}', String(rmssd)), type: 'ok' })
     } catch (e) {
       setHrvMsg({ text: (e as Error).message, type: 'err' })
     }
@@ -185,13 +189,13 @@ export default function Sante({
   async function submitManual() {
     const val = parseFloat(manualVal)
     if (!hrvDate || !val || val <= 0) {
-      setHrvMsg({ text: 'Date et valeur RMSSD requises.', type: 'err' }); return
+      setHrvMsg({ text: t('sante.hrv.required', lang), type: 'err' }); return
     }
     setHrvMsg(null)
     try {
       await persistHrv(val, 'manual')
       setManualVal('')
-      setHrvMsg({ text: 'Mesure enregistrée ✓', type: 'ok' })
+      setHrvMsg({ text: t('sante.hrv.ok', lang), type: 'ok' })
     } catch (e) {
       setHrvMsg({ text: (e as Error).message, type: 'err' })
     }
@@ -201,8 +205,8 @@ export default function Sante({
 
   function handleDeleteHrv(entry: HrvEntry) {
     setConfirm({
-      title:   'Supprimer cette mesure ?',
-      message: `${entry.rmssd} ms — ${fmtDate(entry.date)}`,
+      title:   t('sante.confirm.del', lang),
+      message: `${entry.rmssd} ms — ${fmtDate(entry.date, lang)}`,
       onConfirm: () => {
         onHrvChange(hrv.filter(h => h.date !== entry.date))
         setConfirm(null)
@@ -222,7 +226,7 @@ export default function Sante({
   async function submitPoids() {
     const val = parseFloat(poidsVal)
     if (!poidsDate || !val || val <= 0) {
-      setPoidsMsg({ text: 'Date et poids requis.', type: 'err' }); return
+      setPoidsMsg({ text: t('sante.poids.required', lang), type: 'err' }); return
     }
     setPoidsLoading(true); setPoidsMsg(null)
     try {
@@ -243,7 +247,7 @@ export default function Sante({
       next.sort((a, b) => a.date < b.date ? -1 : 1)
       onPoidsChange(next)
       setPoidsVal('')
-      setPoidsMsg({ text: 'Mesure enregistrée ✓', type: 'ok' })
+      setPoidsMsg({ text: t('sante.hrv.ok', lang), type: 'ok' })
     } catch (e) {
       setPoidsMsg({ text: (e as Error).message, type: 'err' })
     } finally {
@@ -265,7 +269,7 @@ export default function Sante({
     <>
       {/* ── HRV card ── */}
       <div className={styles.card}>
-        <div className={styles.cardLabel}>HRV — importer depuis EliteHRV</div>
+        <div className={styles.cardLabel}>{t('sante.hrv.title', lang)}</div>
 
         <div className={styles.fLabel}>Date</div>
         <input
@@ -286,8 +290,8 @@ export default function Sante({
           }}
         >
           <div className={styles.uploadIcon}>📂</div>
-          <div className={styles.uploadTitle}>Importer un fichier RR</div>
-          <div className={styles.uploadSub}>Glisse ou clique — format .txt EliteHRV</div>
+          <div className={styles.uploadTitle}>{t('sante.hrv.import', lang)}</div>
+          <div className={styles.uploadSub}>{t('sante.hrv.import.sub', lang)}</div>
         </div>
         <input
           ref={fileInputRef} type="file" accept=".txt,.csv" style={{ display: 'none' }}
@@ -300,9 +304,9 @@ export default function Sante({
 
         {/* Saisie manuelle — option secondaire */}
         <details className={styles.details}>
-          <summary className={styles.summary}>Saisie manuelle (sans export)</summary>
+          <summary className={styles.summary}>{t('sante.hrv.manual', lang)}</summary>
           <div className={styles.detailsBody}>
-            <div className={styles.fLabel}>RMSSD (ms)</div>
+            <div className={styles.fLabel}>{t('sante.hrv.rmssd.lbl', lang)}</div>
             <input
               type="number" className={styles.fInput}
               placeholder="ex: 65" inputMode="decimal"
@@ -314,23 +318,23 @@ export default function Sante({
               onClick={submitManual} disabled={hrvLoading}
               style={{ marginTop: 4 }}
             >
-              ENREGISTRER
+              {t('save', lang)}
             </button>
           </div>
         </details>
 
-        <MiniChart data={hrvChartData} color={colors.c1} lastKnown={lastHrvKnown ? { value: lastHrvKnown.rmssd!, date: lastHrvKnown.date } : null} />
+        <MiniChart data={hrvChartData} color={colors.c1} lang={lang} lastKnown={lastHrvKnown ? { value: lastHrvKnown.rmssd!, date: lastHrvKnown.date } : null} />
 
         {/* Historique avec × par mesure */}
         {sortedHrv.length > 0 && (
           <details className={styles.details} style={{ marginTop: 16 }}>
             <summary className={styles.summary}>
-              Historique ({hrv.length} mesure{hrv.length > 1 ? 's' : ''})
+              {tn('sante.hrv.hist', hrv.length, lang)}
             </summary>
             <div>
               {sortedHrv.map(h => (
                 <div key={h.date} className={styles.histRow}>
-                  <span className={styles.histDate}>{fmtDate(h.date)}</span>
+                  <span className={styles.histDate}>{fmtDate(h.date, lang)}</span>
                   <span className={styles.histVal}>{h.rmssd} ms</span>
                   {h.source && <span className={styles.histSource}>{h.source}</span>}
                   <button
@@ -346,7 +350,7 @@ export default function Sante({
 
       {/* ── Poids card ── */}
       <div className={styles.card}>
-        <div className={styles.cardLabel}>Poids — ajouter une mesure</div>
+        <div className={styles.cardLabel}>{t('sante.poids.title', lang)}</div>
         <div className={styles.setRow}>
           <div>
             <div className={styles.fLabel}>Date</div>
@@ -356,7 +360,7 @@ export default function Sante({
             />
           </div>
           <div>
-            <div className={styles.fLabel}>Poids (kg)</div>
+            <div className={styles.fLabel}>{t('sante.poids.kg', lang)}</div>
             <input
               type="number" className={styles.fInput}
               placeholder="ex: 72.4" inputMode="decimal" step="0.1"
@@ -370,25 +374,25 @@ export default function Sante({
           onClick={submitPoids} disabled={poidsLoading}
           style={{ marginTop: 8 }}
         >
-          {poidsLoading ? 'ENREGISTREMENT…' : 'ENREGISTRER'}
+          {poidsLoading ? t('perf.saving', lang) : t('save', lang)}
         </button>
         {poidsMsg && (
           <div className={`${styles.msg} ${styles[poidsMsg.type]}`}>{poidsMsg.text}</div>
         )}
-        <MiniChart data={poidsChartData} color={colors.c2} lastKnown={lastPoidsKnown ? { value: lastPoidsKnown.weight, date: lastPoidsKnown.date } : null} />
+        <MiniChart data={poidsChartData} color={colors.c2} lang={lang} lastKnown={lastPoidsKnown ? { value: lastPoidsKnown.weight, date: lastPoidsKnown.date } : null} />
       </div>
 
       {/* ── Wearables card ── */}
       <div className={styles.card}>
-        <div className={styles.cardLabel}>Connecter mes appareils</div>
+        <div className={styles.cardLabel}>{t('sante.devices.title', lang)}</div>
         <div className={styles.cardSub}>
-          Synchronise automatiquement HRV, sommeil et récupération.
+          {t('sante.devices.sub', lang)}
         </div>
         <div className={styles.phBtns}>
           <button className={`${styles.btn} ${styles.btnOutline}`}
-            onClick={() => showToast('Whoop — Bientôt disponible')}>WHOOP</button>
+            onClick={() => showToast(t('sante.whoop.soon', lang))}>WHOOP</button>
           <button className={`${styles.btn} ${styles.btnOutline}`}
-            onClick={() => showToast('Oura — Bientôt disponible')}>OURA</button>
+            onClick={() => showToast(t('sante.oura.soon', lang))}>OURA</button>
         </div>
       </div>
 
@@ -400,10 +404,10 @@ export default function Sante({
             <div className={styles.confirmMsg}>{confirm.message}</div>
             <div className={styles.confirmBtns}>
               <button className={styles.confirmCancel} onClick={() => setConfirm(null)}>
-                Annuler
+                {t('cancel', lang)}
               </button>
               <button className={styles.confirmDelete} onClick={confirm.onConfirm}>
-                Supprimer
+                {t('delete', lang)}
               </button>
             </div>
           </div>

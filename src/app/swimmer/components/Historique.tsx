@@ -3,6 +3,8 @@
 import { useState } from 'react'
 import styles from './historique.module.css'
 import type { SessionEntry } from '../lib/types'
+import { useLang } from '@/lib/lang-context'
+import { t } from '@/i18n'
 
 // ── Helpers ───────────────────────────────────────────────────────────────
 
@@ -38,7 +40,7 @@ type SRow = Partial<Record<IntKey, string | number>> & {
 
 // ── SessionSummary — niveau 1 ─────────────────────────────────────────────
 
-function SessionSummary({ s, onOpen }: { s: SessionEntry; onOpen: () => void }) {
+function SessionSummary({ s, onOpen, lang }: { s: SessionEntry; onOpen: () => void; lang: string }) {
   const rows    = (s.rows ?? []) as SRow[]
   const totDist = rows.reduce((a, r) => a + (parseInt(String(r.dist ?? 0)) || 0), 0)
 
@@ -50,14 +52,14 @@ function SessionSummary({ s, onOpen }: { s: SessionEntry; onOpen: () => void }) 
         </div>
         {totDist > 0 && <div className={styles.summaryDist}>{fkm(totDist)}</div>}
       </div>
-      <button className={styles.openBtn} onClick={onOpen}>Ouvrir</button>
+      <button className={styles.openBtn} onClick={onOpen}>{t('hist.open', lang)}</button>
     </div>
   )
 }
 
 // ── SessionDetail — niveau 2 (lecture seule, identique à viewSeanceReadonly) ──
 
-function SessionDetail({ s, intColors, intLabels }: { s: SessionEntry; intColors?: Record<string,string>; intLabels?: Record<string,string> }) {
+function SessionDetail({ s, intColors, intLabels, lang }: { s: SessionEntry; intColors?: Record<string,string>; intLabels?: Record<string,string>; lang: string }) {
   const rows = (s.rows ?? []) as SRow[]
 
   const totDist = rows.reduce((a, r) => a + (parseInt(String(r.dist ?? 0)) || 0), 0)
@@ -81,7 +83,7 @@ function SessionDetail({ s, intColors, intLabels }: { s: SessionEntry; intColors
       {totDist > 0 && (
         <div className={styles.stb}>
           <div>
-            <div className={styles.stbLbl}>Distance totale</div>
+            <div className={styles.stbLbl}>{t('hist.total.dist', lang)}</div>
             <div className={styles.stbVal}>{fkm(totDist)}</div>
           </div>
           {activeInts.length > 0 && <div className={styles.stbSep} />}
@@ -103,12 +105,12 @@ function SessionDetail({ s, intColors, intLabels }: { s: SessionEntry; intColors
             <thead>
               <tr>
                 <th style={{ width: 26 }}>#</th>
-                <th className={styles.thDesc}>Description</th>
-                <th style={{ width: 68 }}>Dist.</th>
+                <th className={styles.thDesc}>{t('hist.desc', lang)}</th>
+                <th style={{ width: 68 }}>{t('hist.dist', lang)}</th>
                 {activeInts.map(k => (
                   <th key={k} className={styles.thInt} style={{ width: 62 }}>{intLabels?.[k] ?? ILABELS[k]}</th>
                 ))}
-                <th className={styles.thTot} style={{ width: 74 }}>Total</th>
+                <th className={styles.thTot} style={{ width: 74 }}>{t('hist.total', lang)}</th>
               </tr>
             </thead>
             <tbody>
@@ -151,9 +153,20 @@ interface Props {
   intLabels?: Record<string, string>
 }
 
-const DOWS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
+const LOCALE_MAP: Record<string, string> = { fr: 'fr-FR', en: 'en-US', es: 'es-ES' }
+
+function getDows(lang: string): string[] {
+  const locale = LOCALE_MAP[lang] || 'fr-FR'
+  const mon = new Date(2024, 0, 1) // lundi connu
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(mon); d.setDate(mon.getDate() + i)
+    return d.toLocaleDateString(locale, { weekday: 'short' }).replace('.', '').slice(0, 3)
+  })
+}
 
 export default function Historique({ sessions, intColors, intLabels }: Props) {
+  const { lang } = useLang()
+  const locale = LOCALE_MAP[lang] || 'fr-FR'
   const today = todayStr()
 
   const past = sessions.filter(s => {
@@ -181,7 +194,7 @@ export default function Historique({ sessions, intColors, intLabels }: Props) {
 
   const y          = calDate.getFullYear()
   const mo         = calDate.getMonth()
-  const monthLabel = new Date(y, mo, 1).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
+  const monthLabel = new Date(y, mo, 1).toLocaleDateString(locale, { month: 'long', year: 'numeric' })
   const firstDow   = (new Date(y, mo, 1).getDay() + 6) % 7
   const nbDays     = new Date(y, mo + 1, 0).getDate()
 
@@ -196,8 +209,8 @@ export default function Historique({ sessions, intColors, intLabels }: Props) {
         </div>
 
         <div className={styles.calGrid}>
-          {DOWS.map(dow => (
-            <div key={dow} className={styles.calDow}>{dow}</div>
+          {getDows(lang).map((dow, i) => (
+            <div key={i} className={styles.calDow}>{dow}</div>
           ))}
 
           {Array.from({ length: firstDow }, (_, i) => (
@@ -236,13 +249,13 @@ export default function Historique({ sessions, intColors, intLabels }: Props) {
 
         <div className={styles.calLegend}>
           <span className={styles.calLegendItem}>
-            <span className={styles.legendDot} /> Séance réalisée
+            <span className={styles.legendDot} /> {t('hist.legend', lang)}
           </span>
         </div>
       </div>
 
       {past.length === 0 && (
-        <div className={styles.empty}>Aucune séance enregistrée pour le moment.</div>
+        <div className={styles.empty}>{t('hist.empty', lang)}</div>
       )}
 
       {/* ── Niveau 1 : résumé du jour ── */}
@@ -250,7 +263,7 @@ export default function Historique({ sessions, intColors, intLabels }: Props) {
         <div className={styles.modalBk} onClick={closeAll}>
           <div className={styles.modal} onClick={e => e.stopPropagation()}>
             <div className={styles.modalTitle}>
-              {new Date(detailDay + 'T12:00:00').toLocaleDateString('fr-FR', {
+              {new Date(detailDay + 'T12:00:00').toLocaleDateString(locale, {
                 weekday: 'long', day: 'numeric', month: 'long',
               })}
               <button className={styles.modalX} onClick={closeAll}>×</button>
@@ -259,7 +272,7 @@ export default function Historique({ sessions, intColors, intLabels }: Props) {
             {(byDate[detailDay] ?? []).map((s, idx) => (
               <div key={String(s.id ?? idx)}>
                 {idx > 0 && <hr className={styles.separator} />}
-                <SessionSummary s={s} onOpen={() => setDetailSession(s)} />
+                <SessionSummary s={s} onOpen={() => setDetailSession(s)} lang={lang} />
               </div>
             ))}
           </div>
@@ -272,11 +285,11 @@ export default function Historique({ sessions, intColors, intLabels }: Props) {
           <div className={styles.modal} onClick={e => e.stopPropagation()}>
             <div className={styles.modalTitle}>
               <button className={styles.backBtn} onClick={() => setDetailSession(null)}>
-                ← Retour
+                ← {t('back', lang)}
               </button>
               <button className={styles.modalX} onClick={closeAll}>×</button>
             </div>
-            <SessionDetail s={detailSession} intColors={intColors} intLabels={intLabels} />
+            <SessionDetail s={detailSession} intColors={intColors} intLabels={intLabels} lang={lang} />
           </div>
         </div>
       )}
