@@ -369,19 +369,21 @@ export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, s
                 </button>
               ) : (
                 <div className={styles.histQuickAdd}>
-                  <div className={styles.histQuickAddRow}>
-                    <input type="date" className={styles.fInput} value={qaDate} onChange={e => setQaDate(e.target.value)} style={{ flex: 1 }} />
-                    <input type="text" className={styles.fInput} placeholder="ex: 1:02.45" value={qaTemps}
-                      onChange={e => setQaTemps(e.target.value)}
-                      onKeyDown={e => e.key === 'Enter' && submitQuickAdd()}
-                      style={{ flex: 1 }} />
-                    <button className={styles.submitBtn} style={{ marginTop: 0 }}
-                      onClick={submitQuickAdd} disabled={qaLoading}>
-                      {qaLoading ? '…' : 'OK'}
-                    </button>
-                    <button className={styles.histDelBtn} onClick={() => setQaOpen(false)}>×</button>
-                  </div>
+                  <span className={styles.fLabel}>Date</span>
+                  <input type="date" className={styles.fInput} value={qaDate} onChange={e => setQaDate(e.target.value)} />
+                  <span className={styles.fLabel}>Temps (ex : 1:02.45)</span>
+                  <input type="text" className={styles.fInput} placeholder="1:02.45" inputMode="decimal"
+                    value={qaTemps}
+                    onChange={e => setQaTemps(e.target.value)}
+                    onKeyDown={e => e.key === 'Enter' && submitQuickAdd()} />
                   {qaErr && <div className={styles.fErr}>{qaErr}</div>}
+                  <div className={styles.histQuickAddBtns}>
+                    <button className={styles.histCancelBtn} onClick={() => setQaOpen(false)}>Annuler</button>
+                    <button className={styles.submitBtn} style={{ flex: 1, marginTop: 0 }}
+                      onClick={submitQuickAdd} disabled={qaLoading}>
+                      {qaLoading ? '…' : 'Enregistrer'}
+                    </button>
+                  </div>
                 </div>
               )}
             </div>

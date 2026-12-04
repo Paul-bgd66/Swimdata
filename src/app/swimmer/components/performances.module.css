@@ -215,7 +215,7 @@
   border-radius: 8px;
   padding: 10px 12px;
   font-family: 'DM Sans', sans-serif;
-  font-size: 0.9rem;
+  font-size: 1rem;   /* ≥16px — prevents iOS Safari auto-zoom */
   color: var(--text);
   outline: none;
   transition: border-color 0.2s;
@@ -322,11 +322,26 @@
   margin-top: 12px;
 }
 
-.histQuickAddRow {
+.histQuickAddBtns {
   display: flex;
   gap: 8px;
+  margin-top: 12px;
   align-items: center;
 }
+
+.histCancelBtn {
+  flex: 1;
+  padding: 10px;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  background: none;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.histCancelBtn:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
 
 /* ── Confirm modal ── */
 .confirmOverlay {
