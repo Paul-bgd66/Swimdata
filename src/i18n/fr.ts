@@ -41,6 +41,23 @@ export const fr = {
   'err.unauthorized': 'Non autorisé',
   'err.server':       'Erreur serveur',
   'err.network':      'Erreur réseau',
+  // Sélecteur de période (PeriodSelector)
+  'period.3mo':  '3 mois',
+  'period.6mo':  '6 mois',
+  'period.1yr':  '1 an',
+  'period.3yr':  '3 ans',
+  'period.all':  'Tout',
+  // Import FFN (FfnImportModal)
+  'ffn.title':    'Importer depuis la FFN',
+  'ffn.help':     "Sur la FFN, ouvre ta fiche nageur et copie l'ensemble des résultats (Ctrl+A puis Ctrl+C depuis la page bassin 25m, puis refais-le pour le bassin 50m si besoin).",
+  'ffn.paste':    'Colle ici le texte copié depuis la FFN…',
+  'ffn.pool':     'Bassin',
+  'ffn.pool.def': 'Bassin {n}m (défaut)',
+  'ffn.already':  'déjà présent',
+  'ffn.none':     'Aucune performance reconnue dans ce texte.',
+  'ffn.importing':'Importation…',
+  // Langue sauvegardée
+  'lang.saved':  'Langue enregistrée',
 } as const
 
 export type FrKey = keyof typeof fr

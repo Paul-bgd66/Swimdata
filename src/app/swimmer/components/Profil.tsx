@@ -4,6 +4,9 @@ import { useState } from 'react'
 import { createClient } from '@supabase/supabase-js'
 import styles from './profil.module.css'
 import type { SwimmerMeta } from '../lib/types'
+import { useLang } from '@/lib/lang-context'
+import { t } from '@/lib/i18n'
+import type { Lang } from '@/lib/i18n'
 
 const SB_URL  = 'https://girspxdolhsuvmkkgngb.supabase.co'
 const SB_ANON = 'sb_publishable_0g2OLZxdskIL3tSUllA5vQ_2WNKpFLv'
@@ -46,18 +49,12 @@ export default function Profil({
   }
 
   // ── Langue ────────────────────────────────────────────────────────────────
-  const [lang, setLang] = useState(
-    meta.lang ||
-    (typeof localStorage !== 'undefined' ? localStorage.getItem('swimmerLang') : null) ||
-    'fr'
-  )
+  const { lang, setLang: setGlobalLang } = useLang()
 
-  function saveLang(v: string) {
-    setLang(v)
-    if (typeof localStorage !== 'undefined') localStorage.setItem('swimmerLang', v)
+  function saveLang(v: Lang) {
+    setGlobalLang(v)
     onMetaChange({ lang: v })
-    sb.auth.updateUser({ data: { lang: v } }).catch(() => {})
-    showToast('Langue enregistrée ✓')
+    showToast(t('lang.saved', v) + ' ✓')
   }
 
   // ── Thème ─────────────────────────────────────────────────────────────────
@@ -141,15 +138,15 @@ export default function Profil({
 
       {/* ── Langue ── */}
       <div className={styles.card}>
-        <div className={styles.cardLabel}>Langue</div>
+        <div className={styles.cardLabel}>{t('settings.lang', lang)}</div>
         <select
           className={styles.fSelect}
           value={lang}
-          onChange={e => saveLang(e.target.value)}
+          onChange={e => saveLang(e.target.value as Lang)}
         >
-          <option value="fr">Français</option>
-          <option value="en">English</option>
-          <option value="es">Español</option>
+          <option value="fr">{t('settings.lang.fr', lang)}</option>
+          <option value="en">{t('settings.lang.en', lang)}</option>
+          <option value="es">{t('settings.lang.es', lang)}</option>
         </select>
       </div>
 

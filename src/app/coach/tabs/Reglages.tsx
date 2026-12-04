@@ -6,10 +6,14 @@ import { sb, getToken } from '@/lib/supabase'
 import { INT_KEYS, INT_LABELS, INT_COLORS, NAGE_COLORS, NAGE_DEFAULTS } from '@/lib/intensites'
 import type { IntSettings, NageSettings, NageEntry } from '@/lib/intensites'
 import { THEMES } from '@/lib/constants'
+import { useLang } from '@/lib/lang-context'
+import { t } from '@/lib/i18n'
+import type { Lang } from '@/lib/i18n'
 import styles from './reglages.module.css'
 
 export default function Reglages() {
   const { club, coach, coachAppearance, updateCoachAppearance, intSettings, nageSettings, updateIntSettings, updateNageSettings, updateClub, showToast } = useCoach()
+  const { lang, setLang } = useLang()
 
   const [intDraft,  setIntDraft]  = useState<IntSettings>(intSettings)
   const [nageDraft, setNageDraft] = useState<NageSettings>(nageSettings)
@@ -195,6 +199,26 @@ export default function Reglages() {
 
   return (
     <div className={styles.root}>
+
+      {/* ── Langue ── */}
+      <section className={styles.section}>
+        <div className={styles.sectionHead}>
+          <span className={styles.sectionTitle}>{t('settings.lang', lang)}</span>
+        </div>
+        <select
+          className={styles.nameInput}
+          value={lang}
+          onChange={e => {
+            const l = e.target.value as Lang
+            setLang(l)
+            showToast(t('lang.saved', l) + ' ✓')
+          }}
+        >
+          <option value="fr">{t('settings.lang.fr', lang)}</option>
+          <option value="en">{t('settings.lang.en', lang)}</option>
+          <option value="es">{t('settings.lang.es', lang)}</option>
+        </select>
+      </section>
 
       {/* ── Intensités ── */}
       <section className={styles.section}>

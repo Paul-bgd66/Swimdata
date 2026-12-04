@@ -1,12 +1,16 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { parseTemps } from '@/lib/helpers'
+import { parseTemps, fmtDate } from '@/lib/helpers'
 import { computeYScale } from '@/lib/chartHelpers'
+import { useLang } from '@/lib/lang-context'
 import type { Perf } from '@/lib/types'
 
-const MONTHS_FR = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin',
-                   'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
+function langToLocale(l: string): string {
+  if (l === 'en') return 'en-US'
+  if (l === 'es') return 'es-ES'
+  return 'fr-FR'
+}
 
 // 221 → "3:41", 25 → "25"
 function secsToTick(secs: number): string {
@@ -36,15 +40,6 @@ function yTickLabel(secs: number, step: number): string {
   const s       = snapped - m * 60
   if (m === 0) return s.toFixed(dec)
   return `${m}:${s.toFixed(dec).padStart(2 + 1 + dec, '0')}`
-}
-
-// "2026-10-29" → "29 oct. 2026"
-function fmtDateLong(iso: string): string {
-  try {
-    return new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', {
-      day: 'numeric', month: 'short', year: 'numeric',
-    })
-  } catch { return iso }
 }
 
 // Generate calendar-aligned X tick timestamps
@@ -90,11 +85,13 @@ export interface HistPerfChartProps {
 export default function HistPerfChart({ perfs, pbSeconds, color, days }: HistPerfChartProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const chartRef  = useRef<any>(null)
+  const { lang }  = useLang()
 
   useEffect(() => {
     if (!canvasRef.current || perfs.length < 1) return
     const el = canvasRef.current
     let destroyed = false
+    const locale = langToLocale(lang)
 
     ;(async () => {
       const { Chart } = await import('chart.js/auto')
@@ -196,7 +193,7 @@ export default function HistPerfChart({ perfs, pbSeconds, color, days }: HistPer
                 title: () => '',
                 label: (ctx: any) => {
                   const p = pts0[ctx.dataIndex]
-                  return p ? ` ${fmtDateLong(p.date)} — ${p.temps}` : ''
+                  return p ? ` ${fmtDate(p.date, lang)} — ${p.temps}` : ''
                 },
               },
             },
@@ -216,7 +213,9 @@ export default function HistPerfChart({ perfs, pbSeconds, color, days }: HistPer
                 maxRotation:   0,
                 callback:      (value: any) => {
                   const d = new Date(Number(value))
-                  return useYears ? String(d.getFullYear()) : MONTHS_FR[d.getMonth()]
+                  return useYears
+                    ? String(d.getFullYear())
+                    : new Intl.DateTimeFormat(locale, { month: 'short' }).format(d)
                 },
               },
             },
@@ -242,7 +241,7 @@ export default function HistPerfChart({ perfs, pbSeconds, color, days }: HistPer
       chartRef.current?.destroy()
       chartRef.current = null
     }
-  }, [perfs, pbSeconds, color, days])
+  }, [perfs, pbSeconds, color, days, lang])
 
   if (perfs.length < 1) return null
   return (

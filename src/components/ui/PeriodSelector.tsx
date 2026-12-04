@@ -1,11 +1,15 @@
 'use client'
 
-export const PERIOD_OPTIONS = [
-  { label: '3 mois', days: 90   },
-  { label: '6 mois', days: 180  },
-  { label: '1 an',   days: 365  },
-  { label: '3 ans',  days: 1095 },
-  { label: 'Tout',   days: Infinity },
+import { t } from '@/lib/i18n'
+import type { FrKey } from '@/lib/i18n'
+import { useLang } from '@/lib/lang-context'
+
+export const PERIOD_OPTIONS: { labelKey: FrKey; days: number }[] = [
+  { labelKey: 'period.3mo', days: 90   },
+  { labelKey: 'period.6mo', days: 180  },
+  { labelKey: 'period.1yr', days: 365  },
+  { labelKey: 'period.3yr', days: 1095 },
+  { labelKey: 'period.all', days: Infinity },
 ]
 
 // Returns the default period in days: 365 if ≥ 2 dates fall within the past year, else Infinity.
@@ -32,13 +36,14 @@ interface Props {
 }
 
 export default function PeriodSelector({ value, onChange }: Props) {
+  const { lang } = useLang()
   return (
     <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 10 }}>
       {PERIOD_OPTIONS.map(p => {
         const active = value === p.days
         return (
           <button
-            key={p.label}
+            key={p.labelKey}
             onClick={() => onChange(p.days)}
             style={{
               padding:     '4px 10px',
@@ -56,7 +61,7 @@ export default function PeriodSelector({ value, onChange }: Props) {
               fontFamily:  'inherit',
             }}
           >
-            {p.label}
+            {t(p.labelKey, lang)}
           </button>
         )
       })}
