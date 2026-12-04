@@ -1,0 +1,22 @@
+50 NL	00:27.45	(16)	385
+12/03/2012	REG		CN PARIS
+50 NL	00:27.10	(17)	392
+08/06/2013	REG		CN PARIS
+
+100 Nage Libre Messieurs
+Bassin : 25 mètres
+
+100 NL	00:53.74	(19)	512
+16/10/2016	NAT		CLUB NATATION
+
+200 Nage Libre Messieurs
+Bassin : 50 mètres
+
+200 NL	01:44.75	(29)	800
+31/10/2026	INT		CLUB NAT PARIS
+
+400 Quatre Nages Messieurs
+Bassin : 25 mètres
+
+400 4 N.	05:52.36	(14)	280
+22/01/2012	REG		CN ILE-DE-FRANCE
