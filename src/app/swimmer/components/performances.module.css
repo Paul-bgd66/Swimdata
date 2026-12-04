@@ -271,6 +271,17 @@
   cursor: not-allowed;
 }
 
+/* ── PB banner ── */
+.pbBanner {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--c1);
+  background: color-mix(in srgb, var(--c1) 10%, transparent);
+  border-radius: 8px;
+  padding: 6px 10px;
+  margin-bottom: 2px;
+}
+
 /* ── History chart ── */
 .histChart {
   margin: 0 0 12px;

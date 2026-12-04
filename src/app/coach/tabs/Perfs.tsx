@@ -6,6 +6,7 @@ import type { Perf, Nageur } from '@/lib/types'
 import { parseTemps, seasonStart, fmtDate, todayStr } from '@/lib/helpers'
 import { apiFetch } from '@/lib/api'
 import FfnImportModal from '@/components/ui/FfnImportModal'
+import PeriodSelector, { defaultPeriod, filterByPeriod } from '@/components/ui/PeriodSelector'
 import styles from './perfs.module.css'
 
 const EPREUVES_25 = [
@@ -57,8 +58,9 @@ export default function Perfs() {
   const [openId,    setOpenId]    = useState<string | null>(null)
   const [hist,      setHist]      = useState<HistModal | null>(null)
   const [addM,      setAddM]      = useState<AddModal | null>(null)
-  const [ffnNageur, setFfnNageur] = useState<Nageur | null>(null)
-  const [confirm,   setConfirm]   = useState<Confirm | null>(null)
+  const [ffnNageur,  setFfnNageur]  = useState<Nageur | null>(null)
+  const [histPeriod, setHistPeriod] = useState<number>(Infinity)
+  const [confirm,    setConfirm]    = useState<Confirm | null>(null)
 
   // Add perf form state
   const [apEpreuve, setApEpreuve] = useState('crawl_50')
@@ -93,11 +95,16 @@ export default function Perfs() {
   const histNageur = hist
     ? nageurs.find(n => nagNom(n).toLowerCase() === hist.nom.toLowerCase()) ?? null
     : null
-  const histPerfs = hist && histNageur
+  const allHistPerfs = hist && histNageur
     ? getNageurPerfs(histNageur)
         .filter(p => Number(p.bassin) === bassin && p.nage === hist.nage && Number(p.distance) === hist.distance)
         .sort((a, b) => (a.date < b.date ? 1 : -1))
     : []
+  const histPerfs  = filterByPeriod(allHistPerfs, histPeriod)
+  const histPbPerf = allHistPerfs.reduce<Perf | null>((best, p) => {
+    const t = parseTemps(p.temps)
+    return !best || t < parseTemps(best.temps) ? p : best
+  }, null)
 
   // ── Delete perf ───────────────────────────────────────────────────────────
 
@@ -249,7 +256,13 @@ export default function Perfs() {
                         <tr
                           key={`${e.nage}_${e.distance}`}
                           className={styles.tr}
-                          onClick={() => setHist({ nom: nagNom(n), nage: e.nage, distance: e.distance })}
+                          onClick={() => {
+                            const rel = getNageurPerfs(n).filter(
+                              p => Number(p.bassin) === bassin && p.nage === e.nage && Number(p.distance) === e.distance
+                            )
+                            setHistPeriod(defaultPeriod(rel.map(p => p.date)))
+                            setHist({ nom: nagNom(n), nage: e.nage, distance: e.distance })
+                          }}
                         >
                           <td className={styles.td}>{NAGE_LABELS[e.nage]} {e.distance}m</td>
                           <td className={`${styles.td} ${styles.tdSb}`}>{e.sb ? e.sb.temps : '—'}</td>
@@ -274,31 +287,45 @@ export default function Perfs() {
       })}
 
       {/* ── History modal ── */}
-      {hist && (
-        <div className={styles.modalBk} onClick={() => setHist(null)}>
-          <div className={styles.modal} onClick={e => e.stopPropagation()}>
-            <div className={styles.modalHdr}>
-              <span className={styles.modalTitle}>
-                {NAGE_LABELS[hist.nage] || hist.nage} {hist.distance}m — {hist.nom}
-              </span>
-              <button className={styles.modalClose} onClick={() => setHist(null)}>✕</button>
-            </div>
-            {histPerfs.length === 0 ? (
-              <p className={styles.muted}>Aucune performance enregistrée.</p>
-            ) : (
-              histPerfs.map((p, i) => (
-                <div key={i} className={styles.histRow}>
-                  <span className={styles.histDate}>{fmtDate(p.date)}</span>
-                  <span className={styles.histTemps}>{p.temps}</span>
-                  {histNageur && (
-                    <button className={styles.histDel} onClick={() => handleDeletePerf(histNageur, p)}>✕</button>
-                  )}
+      {hist && (() => {
+        const tooFew = histPerfs.length < 2 && histPerfs.length < allHistPerfs.length && allHistPerfs.length >= 2
+        return (
+          <div className={styles.modalBk} onClick={() => setHist(null)}>
+            <div className={styles.modal} onClick={e => e.stopPropagation()}>
+              <div className={styles.modalHdr}>
+                <span className={styles.modalTitle}>
+                  {NAGE_LABELS[hist.nage] || hist.nage} {hist.distance}m — {hist.nom}
+                </span>
+                <button className={styles.modalClose} onClick={() => setHist(null)}>✕</button>
+              </div>
+              {histPbPerf && (
+                <div className={styles.pbBanner}>
+                  PB : {histPbPerf.temps} — {fmtDate(histPbPerf.date)}
                 </div>
-              ))
-            )}
+              )}
+              <PeriodSelector value={histPeriod} onChange={setHistPeriod} />
+              {tooFew && (
+                <p className={styles.muted}>Pas assez de temps sur cette période.</p>
+              )}
+              {allHistPerfs.length === 0 ? (
+                <p className={styles.muted}>Aucune performance enregistrée.</p>
+              ) : histPerfs.length === 0 && !tooFew ? (
+                <p className={styles.muted}>Aucune performance sur cette période.</p>
+              ) : (
+                histPerfs.map((p, i) => (
+                  <div key={i} className={styles.histRow}>
+                    <span className={styles.histDate}>{fmtDate(p.date)}</span>
+                    <span className={styles.histTemps}>{p.temps}</span>
+                    {histNageur && (
+                      <button className={styles.histDel} onClick={() => handleDeletePerf(histNageur, p)}>✕</button>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        )
+      })()}
 
       {/* ── Add perf modal ── */}
       {addM && (

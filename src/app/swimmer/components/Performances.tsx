@@ -6,6 +6,7 @@ import { apiFetch } from '@/lib/api'
 import { parseTemps, seasonStart, fmtDate, todayStr } from '../lib/helpers'
 import type { Perf, SwimmerMeta } from '../lib/types'
 import FfnImportModal from '@/components/ui/FfnImportModal'
+import PeriodSelector, { defaultPeriod, filterByPeriod } from '@/components/ui/PeriodSelector'
 
 // ── History perf chart ────────────────────────────────────────────────────────
 
@@ -130,6 +131,9 @@ export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, s
   // FFN import modal
   const [ffnOpen, setFfnOpen] = useState(false)
 
+  // History period selector
+  const [histPeriod, setHistPeriod] = useState<number>(Infinity)
+
   // Quick-add from history modal
   const [qaOpen,    setQaOpen]    = useState(false)
   const [qaDate,    setQaDate]    = useState('')
@@ -166,7 +170,12 @@ export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, s
   // ── History modal ──────────────────────────────────────────────────────────
 
   function openHistModal(nage: string, distance: number) {
-    setHistModal({ nage, distance }); setQaOpen(false)
+    const relevant = perfs.filter(
+      p => Number(p.bassin) === bassin && p.nage === nage && Number(p.distance) === distance
+    )
+    setHistPeriod(defaultPeriod(relevant.map(p => p.date)))
+    setHistModal({ nage, distance })
+    setQaOpen(false)
   }
 
   function closeHistModal() {
@@ -280,16 +289,16 @@ export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, s
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
-  const histPerfs = histModal
+  const allHistPerfs = histModal
     ? perfs
-        .filter(
-          p =>
-            Number(p.bassin) === bassin &&
-            p.nage === histModal.nage &&
-            Number(p.distance) === histModal.distance
-        )
+        .filter(p => Number(p.bassin) === bassin && p.nage === histModal.nage && Number(p.distance) === histModal.distance)
         .sort((a, b) => (a.date < b.date ? 1 : -1))
     : []
+  const histPerfs    = filterByPeriod(allHistPerfs, histPeriod)
+  const histPbPerf   = allHistPerfs.reduce<Perf | null>((best, p) => {
+    const t = parseTemps(p.temps)
+    return !best || t < parseTemps(best.temps) ? p : best
+  }, null)
 
   return (
     <>
@@ -347,15 +356,27 @@ export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, s
       {histModal && (() => {
         const { pb, sb } = getBestPerfs(histModal.nage, histModal.distance)
         const chartPerfs = [...histPerfs].reverse()
+        const tooFew     = histPerfs.length < 2 && histPerfs.length < allHistPerfs.length && allHistPerfs.length >= 2
         return (
           <div className={styles.modalBk} onClick={closeHistModal}>
             <div className={styles.modal} onClick={e => e.stopPropagation()}>
               <div className={styles.modalTitle}>
                 {NAGE_LABELS[histModal.nage] || histModal.nage} {histModal.distance}m — {bassin}m
               </div>
-              <HistPerfChart perfs={chartPerfs} color="var(--c1)" />
-              {histPerfs.length === 0 ? (
+              {histPbPerf && (
+                <div className={styles.pbBanner}>
+                  PB : {histPbPerf.temps} — {fmtDate(histPbPerf.date)}
+                </div>
+              )}
+              <PeriodSelector value={histPeriod} onChange={setHistPeriod} />
+              {tooFew && (
+                <div className={styles.empty}>Pas assez de temps sur cette période.</div>
+              )}
+              {!tooFew && <HistPerfChart perfs={chartPerfs} color="var(--c1)" />}
+              {allHistPerfs.length === 0 ? (
                 <div className={styles.empty}>Aucune performance enregistrée.</div>
+              ) : histPerfs.length === 0 && !tooFew ? (
+                <div className={styles.empty}>Aucune performance sur cette période.</div>
               ) : (
                 histPerfs.map((p, i) => (
                   <div key={i} className={styles.histRow}>
