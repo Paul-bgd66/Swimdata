@@ -31,8 +31,8 @@ function parseDmyDate(s: string): string | null {
   return `${m[3]}-${m[2]}-${m[1]}`
 }
 
-// perf line: "100 NL\t00:53.74\t(19)\t512"
-const PERF_RE = /^(\d+)\s+(NL|Dos|Bra\.|Pap\.|4\s*N\.)\t(\d{2}:\d{2}\.\d{2})\t\(\d+\)\t\d+/
+// perf line: "100 NL\t00:53.74\t(17 ans)\t1130 pts"
+const PERF_RE = /^(\d+)\s+(NL|Dos|Bra\.|Pap\.|4\s*N\.)\t(\d{2}:\d{2}\.\d{2})\t\(\d+\s+ans?\)\t\d+\s+pts/
 
 // section header: "100 Nage Libre Messieurs", "200 Dos Dames", …
 const HEADER_RE = /^\d+\s+.+\s+(Messieurs|Dames)$/
@@ -40,15 +40,13 @@ const HEADER_RE = /^\d+\s+.+\s+(Messieurs|Dames)$/
 // bassin line: "Bassin : 25 mètres" / "Bassin : 50 mètres"
 const BASSIN_RE = /Bassin\s*:\s*(25|50)\s*m/i
 
-// date line: "16/10/2016\tNAT\t\tCLUB NATATION"  (fields split by \t)
-function parseDateLine(line: string): { date: string; note: string } | null {
+// date line: "16/10/2016\t[DEP]\t\tCN ANTIBES"  (fields split by \t)
+function parseDateLine(line: string): { date: string; level: string } | null {
   const parts = line.split('\t')
   const isoDate = parseDmyDate(parts[0] ?? '')
   if (!isoDate) return null
-  const niv  = (parts[1] ?? '').trim()
-  const club = parts.slice(2).filter(p => p.trim()).join(' ').trim()
-  const note = [niv, club].filter(Boolean).join(' ')
-  return { date: isoDate, note }
+  const level = (parts[1] ?? '').trim()
+  return { date: isoDate, level }
 }
 
 export function parseFfn(text: string, defaultBassin: 25 | 50 = 25): FfnPerf[] {
@@ -81,10 +79,12 @@ export function parseFfn(text: string, defaultBassin: 25 | 50 = 25): FfnPerf[] {
       const temps    = convertTime(perfMatch[3])
 
       if (nage) {
-        const dateResult = parseDateLine(lines[i + 1] ?? '')
+        const city       = (lines[i + 1] ?? '').trim()
+        const dateResult = parseDateLine(lines[i + 6] ?? '')
         if (dateResult) {
-          result.push({ nage, distance, bassin: currentBassin, temps, date: dateResult.date, note: dateResult.note })
-          i += 2
+          const note = [dateResult.level, city].filter(Boolean).join(' ')
+          result.push({ nage, distance, bassin: currentBassin, temps, date: dateResult.date, note })
+          i += 7
           continue
         }
       }

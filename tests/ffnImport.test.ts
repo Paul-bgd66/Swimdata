@@ -14,42 +14,39 @@ function ok(label: string, got: unknown, expected: unknown) {
 
 // ── defaultBassin = 25 ────────────────────────────────────────────────────────
 
-const p25 = parseFfn(sample, 25)
+const perfs = parseFfn(sample, 25)
 
-ok('total perfs (defaultBassin=25)', p25.length, 5)
+ok('total perfs', perfs.length, 214)
 
-const nl100 = p25.find(p => p.nage === 'crawl' && p.distance === 100)
-ok('100 NL temps → "53.74"',       nl100?.temps,  '53.74')
-ok('100 NL date  → "2016-10-16"',  nl100?.date,   '2016-10-16')
-ok('100 NL bassin → 25',           nl100?.bassin, 25)
-ok('100 NL note',                  nl100?.note,   'NAT CLUB NATATION')
+// 9 premières = 50 NL (première section, avant les en-têtes suivants) → bassin 25
+const nl50 = perfs.filter(p => p.nage === 'crawl' && p.distance === 50)
+ok('50 NL count', nl50.length, 9)
+ok('50 NL bassin (defaultBassin=25)', nl50.every(p => p.bassin === 25), true)
 
-const nl200 = p25.find(p => p.nage === 'crawl' && p.distance === 200)
-ok('200 NL temps → "1:44.75"',     nl200?.temps,  '1:44.75')
-ok('200 NL date  → "2026-10-31"',  nl200?.date,   '2026-10-31')
-ok('200 NL bassin → 50',           nl200?.bassin, 50)
+// 100 NL 00:53.74 le 16/10/2016 en 25m
+const nl100 = perfs.find(p => p.nage === 'crawl' && p.distance === 100 && p.temps === '53.74')
+ok('100 NL temps → "53.74"',      nl100?.temps,  '53.74')
+ok('100 NL date → "2016-10-16"',  nl100?.date,   '2016-10-16')
+ok('100 NL bassin → 25',          nl100?.bassin, 25)
 
-const qn400 = p25.find(p => p.nage === '4nages' && p.distance === 400)
-ok('400 4N temps → "5:52.36"',     qn400?.temps,  '5:52.36')
-ok('400 4N date  → "2012-01-22"',  qn400?.date,   '2012-01-22')
-ok('400 4N bassin → 25',           qn400?.bassin, 25)
+// 200 NL 01:44.75 le 31/10/2026 — note "[NAT] ANGERS"
+const nl200 = perfs.find(p => p.nage === 'crawl' && p.distance === 200 && p.temps === '1:44.75')
+ok('200 NL temps → "1:44.75"',    nl200?.temps,  '1:44.75')
+ok('200 NL date → "2026-10-31"',  nl200?.date,   '2026-10-31')
+ok('200 NL note → "[NAT] ANGERS"', nl200?.note,  '[NAT] ANGERS')
 
-// 50 NL avant tout en-tête → defaultBassin
-const nl50_25 = p25.filter(p => p.nage === 'crawl' && p.distance === 50)
-ok('50 NL count', nl50_25.length, 2)
-ok('50 NL bassin avec defaultBassin=25', nl50_25.every(p => p.bassin === 25), true)
+// 400 4 N. 05:52.36 le 22/01/2012
+const qn400 = perfs.find(p => p.nage === '4nages' && p.distance === 400 && p.temps === '5:52.36')
+ok('400 4N temps → "5:52.36"',    qn400?.temps,  '5:52.36')
+ok('400 4N date → "2012-01-22"',  qn400?.date,   '2012-01-22')
 
-// ── defaultBassin = 50 : seules les 50 NL (sans en-tête) changent ─────────────
+// ── defaultBassin = 50 : toutes les sections ont "Bassin : 25 mètres" explicite ──
 
 const p50 = parseFfn(sample, 50)
-ok('total perfs (defaultBassin=50)', p50.length, 5)
-
-const nl50_50 = p50.filter(p => p.nage === 'crawl' && p.distance === 50)
-ok('50 NL bassin avec defaultBassin=50', nl50_50.every(p => p.bassin === 50), true)
-
-// Les perfs avec Bassin explicite ne changent pas
-const nl100_50 = p50.find(p => p.nage === 'crawl' && p.distance === 100)
-ok('100 NL bassin reste 25 même avec defaultBassin=50', nl100_50?.bassin, 25)
+ok('total perfs (defaultBassin=50)', p50.length, 214)
+// le Bassin explicite (25m) prime sur defaultBassin=50
+const nl50_in_p50 = p50.filter(p => p.nage === 'crawl' && p.distance === 50)
+ok('50 NL bassin reste 25 malgré defaultBassin=50', nl50_in_p50.every(p => p.bassin === 25), true)
 
 console.log(`\n${pass} passed, ${fail} failed`)
 if (fail > 0) process.exit(1)
