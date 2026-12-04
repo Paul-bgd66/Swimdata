@@ -1,65 +1,13 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import styles from './performances.module.css'
 import { apiFetch } from '@/lib/api'
 import { parseTemps, seasonStart, fmtDate, todayStr } from '../lib/helpers'
 import type { Perf, SwimmerMeta } from '../lib/types'
 import FfnImportModal from '@/components/ui/FfnImportModal'
 import PeriodSelector, { defaultPeriod, filterByPeriod } from '@/components/ui/PeriodSelector'
-
-// ── History perf chart ────────────────────────────────────────────────────────
-
-function HistPerfChart({ perfs, color }: { perfs: Perf[]; color: string }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const chartRef  = useRef<any>(null)
-
-  useEffect(() => {
-    if (!canvasRef.current || perfs.length < 2) return
-    const el = canvasRef.current
-    let destroyed = false
-    ;(async () => {
-      const { Chart } = await import('chart.js/auto')
-      if (destroyed || !el) return
-      if (chartRef.current) chartRef.current.destroy()
-      const cs    = getComputedStyle(el)
-      const muted  = cs.getPropertyValue('--muted').trim()  || '#6b7a93'
-      const border = cs.getPropertyValue('--border').trim() || '#e3e8f0'
-      const vals   = perfs.map(p => parseTemps(p.temps))
-      const minY   = Math.min(...vals)
-      const maxY   = Math.max(...vals)
-      const spread = maxY - minY || minY * 0.05 || 1
-      chartRef.current = new Chart(el, {
-        type: 'line',
-        data: {
-          labels:   perfs.map(p => p.date.slice(5)),
-          datasets: [{
-            data: vals, borderColor: color,
-            backgroundColor: color + '22', tension: 0.3, pointRadius: 4, fill: false,
-          }],
-        },
-        options: {
-          responsive: true, maintainAspectRatio: false,
-          plugins: {
-            legend: { display: false },
-            tooltip: { callbacks: { label: (ctx: any) => ' ' + perfs[ctx.dataIndex]?.temps } },
-          },
-          scales: {
-            x: { ticks: { color: muted, font: { size: 10 } }, grid: { display: false } },
-            y: {
-              ticks: { display: false }, grid: { color: border },
-              min: Math.max(0, minY - spread * 0.15), max: maxY + spread * 0.15,
-            },
-          },
-        },
-      })
-    })()
-    return () => { destroyed = true; chartRef.current?.destroy(); chartRef.current = null }
-  }, [perfs, color])
-
-  if (perfs.length < 2) return null
-  return <div className={styles.histChart}><canvas ref={canvasRef} /></div>
-}
+import HistPerfChart from '@/components/ui/HistPerfChart'
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -356,6 +304,7 @@ export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, s
       {histModal && (() => {
         const { pb, sb } = getBestPerfs(histModal.nage, histModal.distance)
         const chartPerfs = [...histPerfs].reverse()
+        const pbSeconds  = histPbPerf ? parseTemps(histPbPerf.temps) : Infinity
         const tooFew     = histPerfs.length < 2 && histPerfs.length < allHistPerfs.length && allHistPerfs.length >= 2
         return (
           <div className={styles.modalBk} onClick={closeHistModal}>
@@ -372,7 +321,7 @@ export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, s
               {tooFew && (
                 <div className={styles.empty}>Pas assez de temps sur cette période.</div>
               )}
-              {!tooFew && <HistPerfChart perfs={chartPerfs} color="var(--c1)" />}
+              {!tooFew && <HistPerfChart perfs={chartPerfs} pbSeconds={pbSeconds} color="var(--c1)" days={histPeriod} />}
               {allHistPerfs.length === 0 ? (
                 <div className={styles.empty}>Aucune performance enregistrée.</div>
               ) : histPerfs.length === 0 && !tooFew ? (
