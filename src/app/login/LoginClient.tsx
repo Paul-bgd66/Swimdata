@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { createClient, User } from '@supabase/supabase-js'
 import styles from './login.module.css'
+import { t } from '@/i18n'
+import { useLang } from '@/lib/lang-context'
+import type { Lang } from '@/i18n'
 
 const SB_URL  = 'https://girspxdolhsuvmkkgngb.supabase.co'
 const SB_ANON = 'sb_publishable_0g2OLZxdskIL3tSUllA5vQ_2WNKpFLv'
@@ -12,16 +15,22 @@ const sb = createClient(SB_URL, SB_ANON)
 type State    = 'home' | 'login' | 'signup' | 'set-password' | 'success'
 type FlowType = 'invite' | 'recovery'
 
+const LANGS: { code: Lang; label: string }[] = [
+  { code: 'fr', label: 'FR' },
+  { code: 'en', label: 'EN' },
+  { code: 'es', label: 'ES' },
+]
+
 export default function LoginClient() {
   const router       = useRouter()
   const searchParams = useSearchParams()
+  const { lang, setLang } = useLang()
 
   const [state, setState]         = useState<State>('home')
   const [pkceUser, setPkceUser]   = useState<User | null>(null)
   const [flowType, setFlowType]   = useState<FlowType>('invite')
   const [forgotOpen, setForgotOpen] = useState(false)
 
-  // form fields
   const [loginEmail, setLoginEmail]       = useState('')
   const [loginPassword, setLoginPassword] = useState('')
   const [loginMsg, setLoginMsg]           = useState('')
@@ -51,7 +60,6 @@ export default function LoginClient() {
 
   // ── PKCE / implicit flow detection ──────────────────────────────
   useEffect(() => {
-    // PKCE flow (?code=...) — used for both invite and recovery
     const code = searchParams.get('code')
     if (code) {
       const ft: FlowType = searchParams.get('type') === 'recovery' ? 'recovery' : 'invite'
@@ -59,10 +67,9 @@ export default function LoginClient() {
       sb.auth.exchangeCodeForSession(code).then(async ({ data, error }) => {
         if (error) {
           setState('login')
-          setLoginMsg('Lien invalide ou expiré.')
+          setLoginMsg(t('err.link.expired', lang))
           return
         }
-        // Block disabled swimmers
         if (data?.user?.user_metadata?.role === 'swimmer' && data?.session?.access_token) {
           try {
             const r = await fetch('/api/nageurs?self=1', {
@@ -73,7 +80,7 @@ export default function LoginClient() {
               if (nd.active === false) {
                 await sb.auth.signOut()
                 setState('login')
-                setLoginMsg('Ce compte a été désactivé par votre coach.')
+                setLoginMsg(t('err.account.disabled', lang))
                 return
               }
             }
@@ -86,7 +93,6 @@ export default function LoginClient() {
       return
     }
 
-    // Implicit flow (#access_token=...) — handles both invite and recovery
     if (typeof window === 'undefined') return
     const hash = window.location.hash.slice(1)
     if (!hash) return
@@ -94,8 +100,8 @@ export default function LoginClient() {
       const [k, v] = p.split('=')
       return [decodeURIComponent(k), decodeURIComponent(v ?? '')]
     }))
-    const t = params.type
-    if ((t !== 'invite' && t !== 'recovery') || !params.access_token) return
+    const tp = params.type
+    if ((tp !== 'invite' && tp !== 'recovery') || !params.access_token) return
     history.replaceState(null, '', window.location.pathname)
     sb.auth.setSession({
       access_token:  params.access_token,
@@ -103,10 +109,9 @@ export default function LoginClient() {
     }).then(async ({ data, error }) => {
       if (error) {
         setState('login')
-        setLoginMsg('Lien invalide ou expiré.')
+        setLoginMsg(t('err.link.expired', lang))
         return
       }
-      // Block disabled swimmers
       if (data?.user?.user_metadata?.role === 'swimmer' && data?.session?.access_token) {
         try {
           const r = await fetch('/api/nageurs?self=1', {
@@ -117,17 +122,17 @@ export default function LoginClient() {
             if (nd.active === false) {
               await sb.auth.signOut()
               setState('login')
-              setLoginMsg('Ce compte a été désactivé par votre coach.')
+              setLoginMsg(t('err.account.disabled', lang))
               return
             }
           }
         } catch { /* non-fatal */ }
       }
       setPkceUser(data?.user ?? null)
-      setFlowType(t === 'recovery' ? 'recovery' : 'invite')
+      setFlowType(tp === 'recovery' ? 'recovery' : 'invite')
       setState('set-password')
     })
-  }, [searchParams])
+  }, [searchParams]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── helpers ─────────────────────────────────────────────────────
   function showState(s: State) {
@@ -140,14 +145,14 @@ export default function LoginClient() {
 
   function showWelcomeAndRedirect(role?: string, firstName?: string) {
     const name = firstName || pkceUser?.user_metadata?.firstName || ''
-    setSuccessMsg('Bienvenue' + (name ? ' ' + name : '') + ' ! Votre compte est prêt.')
+    setSuccessMsg(t('login.welcome', lang).replace('{name}', name ? ' ' + name : ''))
     setState('success')
     setTimeout(() => router.push(role === 'coach' ? '/coach' : '/swimmer'), 2000)
   }
 
   // ── actions ─────────────────────────────────────────────────────
   async function submitLogin() {
-    if (!loginEmail || !loginPassword) { setLoginMsg('Email et mot de passe requis.'); return }
+    if (!loginEmail || !loginPassword) { setLoginMsg(t('err.email.pw.required', lang)); return }
     setLoginLoading(true); setLoginMsg('')
     const { data, error } = await sb.auth.signInWithPassword({ email: loginEmail, password: loginPassword })
     setLoginLoading(false)
@@ -162,7 +167,7 @@ export default function LoginClient() {
           const nd = await r.json() as { active?: boolean }
           if (nd.active === false) {
             await sb.auth.signOut()
-            setLoginMsg('Ce compte a été désactivé par votre coach.')
+            setLoginMsg(t('err.account.disabled', lang))
             setLoginLoading(false)
             return
           }
@@ -173,8 +178,8 @@ export default function LoginClient() {
   }
 
   async function submitSignup() {
-    if (!signupEmail || !signupPassword) { setSignupMsg({ text: 'Email et mot de passe requis.', ok: false }); return }
-    if (signupPassword.length < 6) { setSignupMsg({ text: 'Mot de passe : 6 caractères minimum.', ok: false }); return }
+    if (!signupEmail || !signupPassword) { setSignupMsg({ text: t('err.email.pw.required', lang), ok: false }); return }
+    if (signupPassword.length < 6) { setSignupMsg({ text: t('err.pw.min6', lang), ok: false }); return }
     setSignupLoading(true); setSignupMsg(null)
     const { error } = await sb.auth.signUp({
       email: signupEmail, password: signupPassword,
@@ -182,23 +187,23 @@ export default function LoginClient() {
     })
     setSignupLoading(false)
     if (error) { setSignupMsg({ text: error.message, ok: false }); return }
-    setSignupMsg({ text: '✅ Email de confirmation envoyé à ' + signupEmail, ok: true })
+    setSignupMsg({ text: t('login.confirm.sent', lang).replace('{email}', signupEmail), ok: true })
   }
 
   async function submitForgot() {
-    if (!forgotEmail) { setForgotMsg({ text: 'Entrez votre email.', ok: false }); return }
-    setForgotMsg({ text: 'Envoi en cours…', ok: false })
+    if (!forgotEmail) { setForgotMsg({ text: t('err.email.pw.required', lang), ok: false }); return }
+    setForgotMsg({ text: t('login.link.sending', lang), ok: false })
     const { error } = await sb.auth.resetPasswordForEmail(forgotEmail, {
       redirectTo: typeof window !== 'undefined' ? window.location.origin + '/login' : '/login',
     })
     if (error) { setForgotMsg({ text: error.message, ok: false }); return }
-    setForgotMsg({ text: '✅ Lien envoyé — vérifiez votre boite mail.', ok: true })
+    setForgotMsg({ text: t('login.link.sent', lang), ok: true })
   }
 
   async function submitSetPassword() {
-    if (!invitePassword) { setInviteMsg({ text: 'Mot de passe requis.', ok: false }); return }
-    if (invitePassword.length < 6) { setInviteMsg({ text: 'Minimum 6 caractères.', ok: false }); return }
-    if (invitePassword !== invitePassword2) { setInviteMsg({ text: 'Les mots de passe ne correspondent pas.', ok: false }); return }
+    if (!invitePassword) { setInviteMsg({ text: t('err.pw.required', lang), ok: false }); return }
+    if (invitePassword.length < 6) { setInviteMsg({ text: t('err.pw.min', lang), ok: false }); return }
+    if (invitePassword !== invitePassword2) { setInviteMsg({ text: t('err.pw.mismatch', lang), ok: false }); return }
     setInviteLoading(true); setInviteMsg(null)
 
     const isCoachInvite = flowType === 'invite' && pkceUser?.user_metadata?.role === 'coach'
@@ -239,16 +244,28 @@ export default function LoginClient() {
     <main className={styles.page}>
       <div className={styles.card}>
         <div className={styles.logo}>SWIMDATA</div>
-        <p className={styles.tagline}>La plateforme des coachs de natation</p>
+        <p className={styles.tagline}>{t('login.tagline', lang)}</p>
+
+        <div className={styles.langSwitcher}>
+          {LANGS.map(l => (
+            <button
+              key={l.code}
+              className={`${styles.langBtn}${lang === l.code ? ' ' + styles.langBtnActive : ''}`}
+              onClick={() => setLang(l.code)}
+            >
+              {l.label}
+            </button>
+          ))}
+        </div>
 
         {/* HOME */}
         {state === 'home' && (
           <div>
             <button className={`${styles.btn} ${styles.btnPrimary}`} onClick={() => showState('login')}>
-              SE CONNECTER
+              {t('login.btn.signin', lang)}
             </button>
             <button className={`${styles.btn} ${styles.btnOutline}`} onClick={() => showState('signup')}>
-              S'INSCRIRE
+              {t('login.btn.signup', lang)}
             </button>
           </div>
         )}
@@ -256,14 +273,14 @@ export default function LoginClient() {
         {/* LOGIN */}
         {state === 'login' && (
           <div>
-            <label className={styles.fieldLabel}>Email</label>
+            <label className={styles.fieldLabel}>{t('login.field.email', lang)}</label>
             <input
               type="email" className={styles.input}
-              placeholder="coach@monclub.fr" autoComplete="email"
+              placeholder={t('login.placeholder.email', lang)} autoComplete="email"
               value={loginEmail} onChange={e => setLoginEmail(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && loginPasswordRef.current?.focus()}
             />
-            <label className={styles.fieldLabel}>Mot de passe</label>
+            <label className={styles.fieldLabel}>{t('login.field.password', lang)}</label>
             <input
               type="password" ref={loginPasswordRef} className={styles.input}
               placeholder="••••••••" autoComplete="current-password"
@@ -275,23 +292,23 @@ export default function LoginClient() {
               className={`${styles.btn} ${styles.btnPrimary}`}
               onClick={submitLogin} disabled={loginLoading}
             >
-              {loginLoading ? 'CONNEXION…' : 'SE CONNECTER'}
+              {loginLoading ? t('login.signing', lang) : t('login.btn.signin', lang)}
             </button>
             <button className={styles.linkBtn} onClick={() => setForgotOpen(v => !v)}>
-              Mot de passe oublié ?
+              {t('login.forgot', lang)}
             </button>
             {forgotOpen && (
               <div>
                 <input
                   type="email" className={styles.input}
-                  placeholder="Votre email"
+                  placeholder={t('login.placeholder.email', lang)}
                   value={forgotEmail} onChange={e => setForgotEmail(e.target.value)}
                 />
                 <button
                   className={`${styles.btn} ${styles.btnOutline}`}
                   style={{ marginTop: 0 }} onClick={submitForgot}
                 >
-                  ENVOYER LE LIEN
+                  {t('login.btn.sendlink', lang)}
                 </button>
                 {forgotMsg && (
                   <p className={`${styles.msg} ${forgotMsg.ok ? styles.ok : styles.mute}`}>
@@ -301,7 +318,7 @@ export default function LoginClient() {
               </div>
             )}
             <button className={`${styles.linkBtn} ${styles.backLink}`} onClick={() => showState('home')}>
-              ← Retour
+              ← {t('back', lang)}
             </button>
           </div>
         )}
@@ -309,20 +326,20 @@ export default function LoginClient() {
         {/* SIGNUP */}
         {state === 'signup' && (
           <div>
-            <label className={styles.fieldLabel}>Prénom</label>
-            <input type="text" className={styles.input} placeholder="Prénom" autoComplete="given-name"
+            <label className={styles.fieldLabel}>{t('login.field.firstname', lang)}</label>
+            <input type="text" className={styles.input} placeholder={t('login.field.firstname', lang)} autoComplete="given-name"
               value={signupFirstName} onChange={e => setSignupFirstName(e.target.value)} />
-            <label className={styles.fieldLabel}>Nom</label>
-            <input type="text" className={styles.input} placeholder="Nom" autoComplete="family-name"
+            <label className={styles.fieldLabel}>{t('login.field.lastname', lang)}</label>
+            <input type="text" className={styles.input} placeholder={t('login.field.lastname', lang)} autoComplete="family-name"
               value={signupLastName} onChange={e => setSignupLastName(e.target.value)} />
-            <label className={styles.fieldLabel}>Nom du club</label>
-            <input type="text" className={styles.input} placeholder="ex: Canet 66 Natation"
+            <label className={styles.fieldLabel}>{t('login.field.club', lang)}</label>
+            <input type="text" className={styles.input} placeholder={t('login.placeholder.club', lang)}
               value={signupClub} onChange={e => setSignupClub(e.target.value)} />
-            <label className={styles.fieldLabel}>Email</label>
-            <input type="email" className={styles.input} placeholder="coach@monclub.fr" autoComplete="email"
+            <label className={styles.fieldLabel}>{t('login.field.email', lang)}</label>
+            <input type="email" className={styles.input} placeholder={t('login.placeholder.email', lang)} autoComplete="email"
               value={signupEmail} onChange={e => setSignupEmail(e.target.value)} />
-            <label className={styles.fieldLabel}>Mot de passe</label>
-            <input type="password" className={styles.input} placeholder="Minimum 6 caractères" autoComplete="new-password"
+            <label className={styles.fieldLabel}>{t('login.field.password', lang)}</label>
+            <input type="password" className={styles.input} placeholder={t('login.placeholder.min6', lang)} autoComplete="new-password"
               value={signupPassword} onChange={e => setSignupPassword(e.target.value)} />
             {signupMsg && (
               <p className={`${styles.msg} ${signupMsg.ok ? styles.ok : styles.err}`}>{signupMsg.text}</p>
@@ -331,10 +348,10 @@ export default function LoginClient() {
               className={`${styles.btn} ${styles.btnPrimary}`}
               onClick={submitSignup} disabled={signupLoading}
             >
-              {signupLoading ? 'CRÉATION…' : 'CRÉER MON COMPTE'}
+              {signupLoading ? t('login.creating', lang) : t('login.btn.create', lang)}
             </button>
             <button className={`${styles.linkBtn} ${styles.backLink}`} onClick={() => showState('home')}>
-              ← Retour
+              ← {t('back', lang)}
             </button>
           </div>
         )}
@@ -344,27 +361,27 @@ export default function LoginClient() {
           <div>
             <p className={styles.inviteWelcome}>
               {flowType === 'recovery'
-                ? 'Choisissez un nouveau mot de passe.'
-                : 'Bienvenue ! Choisissez un mot de passe pour activer votre compte.'}
+                ? t('login.recovery.prompt', lang)
+                : t('login.invite.prompt', lang)}
             </p>
             {pkceUser?.email && (
               <p className={styles.inviteEmail}>{pkceUser.email}</p>
             )}
             {flowType === 'invite' && pkceUser?.user_metadata?.role === 'coach' && (
               <>
-                <label className={styles.fieldLabel}>Prénom</label>
-                <input type="text" className={styles.input} placeholder="Prénom" autoComplete="given-name"
+                <label className={styles.fieldLabel}>{t('login.field.firstname', lang)}</label>
+                <input type="text" className={styles.input} placeholder={t('login.field.firstname', lang)} autoComplete="given-name"
                   value={inviteFirstName} onChange={e => setInviteFirstName(e.target.value)} />
-                <label className={styles.fieldLabel}>Nom</label>
-                <input type="text" className={styles.input} placeholder="Nom" autoComplete="family-name"
+                <label className={styles.fieldLabel}>{t('login.field.lastname', lang)}</label>
+                <input type="text" className={styles.input} placeholder={t('login.field.lastname', lang)} autoComplete="family-name"
                   value={inviteLastName} onChange={e => setInviteLastName(e.target.value)} />
               </>
             )}
-            <label className={styles.fieldLabel}>Mot de passe</label>
-            <input type="password" className={styles.input} placeholder="Minimum 6 caractères" autoComplete="new-password"
+            <label className={styles.fieldLabel}>{t('login.field.password', lang)}</label>
+            <input type="password" className={styles.input} placeholder={t('login.placeholder.min6', lang)} autoComplete="new-password"
               value={invitePassword} onChange={e => setInvitePassword(e.target.value)} />
-            <label className={styles.fieldLabel}>Confirmer</label>
-            <input type="password" className={styles.input} placeholder="Répétez le mot de passe" autoComplete="new-password"
+            <label className={styles.fieldLabel}>{t('login.field.confirm', lang)}</label>
+            <input type="password" className={styles.input} placeholder={t('login.placeholder.repeat', lang)} autoComplete="new-password"
               value={invitePassword2} onChange={e => setInvitePassword2(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && submitSetPassword()} />
             {inviteMsg && (
@@ -374,7 +391,7 @@ export default function LoginClient() {
               className={`${styles.btn} ${styles.btnPrimary}`}
               onClick={submitSetPassword} disabled={inviteLoading}
             >
-              {inviteLoading ? 'ACTIVATION…' : 'ACTIVER MON COMPTE'}
+              {inviteLoading ? t('login.activating', lang) : t('login.btn.activate', lang)}
             </button>
           </div>
         )}
@@ -386,7 +403,7 @@ export default function LoginClient() {
             <p style={{ color: 'rgba(255,255,255,.9)', fontSize: '1rem', fontWeight: 600, marginBottom: 8 }}>
               {successMsg}
             </p>
-            <p style={{ color: 'rgba(255,255,255,.5)', fontSize: '.82rem' }}>Redirection en cours…</p>
+            <p style={{ color: 'rgba(255,255,255,.5)', fontSize: '.82rem' }}>{t('login.redirect', lang)}</p>
           </div>
         )}
       </div>
