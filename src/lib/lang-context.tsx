@@ -3,6 +3,7 @@
 import { createContext, useContext, useState, useEffect, type ReactNode } from 'react'
 import type { Lang } from '@/i18n'
 import { apiFetch } from '@/lib/api'
+import { sb } from '@/lib/supabase'
 
 interface LangContextValue {
   lang: Lang
@@ -11,10 +12,17 @@ interface LangContextValue {
 
 const LangContext = createContext<LangContextValue>({ lang: 'fr', setLang: () => {} })
 
+function isValidLang(v: unknown): v is Lang {
+  return v === 'fr' || v === 'en' || v === 'es'
+}
+
 function detectLang(): Lang {
   try {
     const stored = localStorage.getItem('lang')
-    if (stored === 'fr' || stored === 'en' || stored === 'es') return stored
+    if (isValidLang(stored)) return stored
+    // Migration : ancienne clé utilisée par les nageurs
+    const legacy = localStorage.getItem('swimmerLang')
+    if (isValidLang(legacy)) return legacy
   } catch {}
   try {
     const nav = navigator.language.slice(0, 2).toLowerCase()
@@ -32,18 +40,30 @@ export function LangProvider({ children }: { children: ReactNode }) {
     try { document.documentElement.lang = lang } catch {}
   }, [lang])
 
-  // 1. Init locale immédiate, 2. override avec la valeur en base si non nulle
+  // 1. Init locale immédiate, 2. override avec la valeur en base si non nulle,
+  //    3. migration : fallback sur user_metadata.lang (ancienne valeur nageur)
   useEffect(() => {
     const initial = detectLang()
     setLangState(initial)
     let cancelled = false
     apiFetch('/api/lang')
       .then(r => r.ok ? r.json() : null)
-      .then((data: { lang: Lang | null } | null) => {
-        if (!cancelled && data?.lang) {
+      .then(async (data: { lang: Lang | null } | null) => {
+        if (cancelled) return
+        if (data?.lang) {
           setLangState(data.lang)
           try { localStorage.setItem('lang', data.lang) } catch {}
+          return
         }
+        // Migration : user_metadata.lang (ancien système nageur)
+        try {
+          const { data: { session } } = await sb.auth.getSession()
+          const metaLang = session?.user?.user_metadata?.lang
+          if (!cancelled && isValidLang(metaLang)) {
+            setLangState(metaLang)
+            try { localStorage.setItem('lang', metaLang) } catch {}
+          }
+        } catch {}
       })
       .catch(() => {})
     return () => { cancelled = true }

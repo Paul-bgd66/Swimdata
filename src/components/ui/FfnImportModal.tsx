@@ -5,7 +5,7 @@ import { parseFfn, detectBassins, type FfnPerf } from '@/lib/ffnImport'
 import { apiFetch } from '@/lib/api'
 import { fmtDate } from '@/lib/helpers'
 import type { Perf } from '@/lib/types'
-import { t } from '@/lib/i18n'
+import { t, tn } from '@/lib/i18n'
 import type { FrKey } from '@/lib/i18n'
 import { useLang } from '@/lib/lang-context'
 import styles from './ffnImportModal.module.css'
@@ -23,29 +23,6 @@ function nageLabel(nage: string, lang: string): string {
   return key ? t(key, lang) : nage
 }
 
-function resultsMsg(n: number, lang: string): string {
-  if (lang === 'en') return `${n} time${n !== 1 ? 's' : ''} found`
-  if (lang === 'es') return `${n} tiempo${n !== 1 ? 's' : ''} reconocido${n !== 1 ? 's' : ''}`
-  return `${n} temps reconnus`
-}
-
-function dupMsg(n: number, lang: string): string {
-  if (lang === 'en') return `${n} already present – not imported`
-  if (lang === 'es') return `${n} ya presente${n !== 1 ? 's' : ''} – no importado${n !== 1 ? 's' : ''}`
-  return `${n} déjà présent${n !== 1 ? 's' : ''} — non importé${n !== 1 ? 's' : ''}`
-}
-
-function importBtnLabel(n: number, lang: string): string {
-  if (lang === 'en') return `Import ${n} time${n !== 1 ? 's' : ''}`
-  if (lang === 'es') return `Importar ${n} tiempo${n !== 1 ? 's' : ''}`
-  return `Importer ${n} temps`
-}
-
-function successMsg(n: number, lang: string): string {
-  if (lang === 'en') return `${n} imported ✓`
-  if (lang === 'es') return `${n} importado${n !== 1 ? 's' : ''} ✓`
-  return `${n} temps importé${n !== 1 ? 's' : ''} ✓`
-}
 
 interface Props {
   nageurNom:     string
@@ -118,7 +95,7 @@ export default function FfnImportModal({
         bassin: p.bassin, nage: p.nage, distance: p.distance,
         temps: p.temps, date: p.date, note: p.note,
       })))
-      showToast(successMsg(newPerfs.length, lang))
+      showToast(tn('ffn.success', newPerfs.length, lang))
       onClose()
     } catch (e) {
       setErr((e as Error).message)
@@ -147,14 +124,14 @@ export default function FfnImportModal({
         {parsed.length > 0 && (
           <div className={styles.preview}>
             <div className={styles.previewHdr}>
-              <span className={styles.previewCount}>{resultsMsg(parsed.length, lang)}</span>
+              <span className={styles.previewCount}>{tn('ffn.found', parsed.length, lang)}</span>
               {bassinsDetectes.length > 0
                 ? <span className={styles.bassinTag}>{t('ffn.pool', lang)} {bassinsDetectes.map(b => b + 'm').join(' · ')}</span>
                 : <span className={styles.bassinTagMuted}>{t('ffn.pool.def', lang).replace('{n}', String(defaultBassin))}</span>
               }
             </div>
             {dupCount > 0 && (
-              <div className={styles.dupNote}>{dupMsg(dupCount, lang)}</div>
+              <div className={styles.dupNote}>{tn('ffn.dup', dupCount, lang)}</div>
             )}
             <div className={styles.previewList}>
               {groups.map((g, gi) => (
@@ -188,7 +165,7 @@ export default function FfnImportModal({
             onClick={handleImport}
             disabled={loading || !newPerfs.length}
           >
-            {loading ? t('ffn.importing', lang) : importBtnLabel(newPerfs.length, lang)}
+            {loading ? t('ffn.importing', lang) : tn('ffn.import', newPerfs.length, lang)}
           </button>
         </div>
       </div>
