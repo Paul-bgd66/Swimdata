@@ -7,6 +7,7 @@ import { parseTemps, seasonStart, fmtDate, todayStr } from '@/lib/helpers'
 import { apiFetch } from '@/lib/api'
 import FfnImportModal from '@/components/ui/FfnImportModal'
 import PeriodSelector, { defaultPeriod, filterByPeriod } from '@/components/ui/PeriodSelector'
+import HistPerfChart from '@/components/ui/HistPerfChart'
 import styles from './perfs.module.css'
 
 const EPREUVES_25 = [
@@ -307,6 +308,11 @@ export default function Perfs() {
               {tooFew && (
                 <p className={styles.muted}>Pas assez de temps sur cette période.</p>
               )}
+              {!tooFew && histPerfs.length >= 2 && (() => {
+                const chartPerfs = [...histPerfs].reverse()
+                const pbSeconds  = histPbPerf ? parseTemps(histPbPerf.temps) : Infinity
+                return <HistPerfChart perfs={chartPerfs} pbSeconds={pbSeconds} color={colors.ca} days={histPeriod} />
+              })()}
               {allHistPerfs.length === 0 ? (
                 <p className={styles.muted}>Aucune performance enregistrée.</p>
               ) : histPerfs.length === 0 && !tooFew ? (
