@@ -105,17 +105,15 @@ export default function HistPerfChart({ perfs, pbSeconds, color, days }: HistPer
       const minP = Math.min(...vals)
       const maxP = Math.max(...vals)
 
-      // Minimum visual spread so axis always has ticks even with single unique time
-      const spread  = Math.max(maxP - minP, 10)
-      const margin  = spread * 0.15
-
       // PB line: all-time best (may be outside current period)
-      const hasPb   = isFinite(pbSeconds)
-      const pbY     = hasPb ? pbSeconds : minP
+      const hasPb = isFinite(pbSeconds)
+      const pbY   = hasPb ? pbSeconds : minP
 
-      // Y scale: extend top past PB to leave room for future progress
-      const chartMin = Math.min(pbY, minP) - margin
-      const chartMax = maxP + margin
+      // Y scale: top = slowest + small margin, bottom = PB - spread/3 (PB at ~3/4 from top)
+      // spread from slowest in period down to PB; minimum 2% of PB to avoid degenerate scale
+      const spread   = Math.max(maxP - pbY, pbY * 0.02)
+      const chartMax = maxP + spread * 0.1
+      const chartMin = pbY - spread / 3
 
       const xMin     = Math.min(...pts.map(pt => pt.x))
       const xMax     = Math.max(...pts.map(pt => pt.x))
@@ -209,7 +207,6 @@ export default function HistPerfChart({ perfs, pbSeconds, color, days }: HistPer
               },
             },
             y: {
-              reverse: true,
               min:     chartMin,
               max:     chartMax,
               grid:    { color: border },
