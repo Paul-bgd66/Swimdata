@@ -13,6 +13,7 @@ import { parseIntSettings, parseNageSettings } from '@/lib/intensites'
 import type { IntSettings, NageSettings } from '@/lib/intensites'
 import Modale from '@/components/ui/Modale'
 import { t } from '@/lib/i18n'
+import type { FrKey } from '@/lib/i18n'
 import Coachs      from './tabs/Coachs'
 import Nageurs     from './tabs/Nageurs'
 import Perfs       from './tabs/Perfs'
@@ -30,7 +31,7 @@ import type { SeanceSession } from '@/lib/sessionUtils'
 
 type Tab = 'seance' | 'dash' | 'hist' | 'planning' | 'video' | 'hrv' | 'poids' | 'perf' | 'swimmers' | 'coachs' | 'settings'
 
-const TABS: { id: Tab; labelKey: string; icon: React.ReactNode }[] = [
+const TABS: { id: Tab; labelKey: FrKey; icon: React.ReactNode }[] = [
   {
     id: 'seance', labelKey: 'nav.seance',
     icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>,
