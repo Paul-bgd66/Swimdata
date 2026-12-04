@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react'
 import { parseTemps } from '@/lib/helpers'
+import { computeYScale } from '@/lib/chartHelpers'
 import type { Perf } from '@/lib/types'
 
 const MONTHS_FR = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin',
@@ -13,6 +14,28 @@ function secsToTick(secs: number): string {
   const m = Math.floor(r / 60)
   const s = r % 60
   return m === 0 ? String(s) : `${m}:${String(s).padStart(2, '0')}`
+}
+
+// "221.20" → "3:41.20", "25.70" → "25.70"  (always 2 decimal places)
+function fmtPbLabel(secs: number): string {
+  const cs = Math.round(secs * 100)
+  const m  = Math.floor(cs / 6000)
+  const r  = cs - m * 6000
+  const s  = Math.floor(r / 100)
+  const c  = r % 100
+  const ss = `${String(s).padStart(2, '0')}.${String(c).padStart(2, '0')}`
+  return m === 0 ? `${s}.${String(c).padStart(2, '0')}` : `${m}:${ss}`
+}
+
+// Axis tick: integer seconds for step≥1; fractional for step<1
+function yTickLabel(secs: number, step: number): string {
+  if (step >= 1) return secsToTick(secs)
+  const dec     = step < 0.15 ? 2 : 1
+  const snapped = Math.round(secs / step) * step
+  const m       = Math.floor(snapped / 60)
+  const s       = snapped - m * 60
+  if (m === 0) return s.toFixed(dec)
+  return `${m}:${s.toFixed(dec).padStart(2 + 1 + dec, '0')}`
 }
 
 // "2026-10-29" → "29 oct. 2026"
@@ -56,19 +79,6 @@ function buildXTicks(minMs: number, maxMs: number, useYears: boolean): number[] 
   return ticks
 }
 
-// Generate nice round-second Y tick positions
-function buildYTicks(minSecs: number, maxSecs: number): number[] {
-  const range     = Math.max(maxSecs - minSecs, 1)
-  const rawStep   = range / 5
-  const intervals = [1, 2, 5, 10, 15, 20, 30, 60, 90, 120, 180, 300]
-  const step      = intervals.find(n => n >= rawStep) ?? 300
-  const start     = Math.ceil(minSecs / step) * step
-  const ticks: number[] = []
-  for (let t = start; t <= maxSecs + step * 0.1; t += step) {
-    if (t >= minSecs - 0.01 && t <= maxSecs + 0.01) ticks.push(t)
-  }
-  return ticks
-}
 
 export interface HistPerfChartProps {
   perfs:     Perf[]  // filtered by period, sorted oldest→newest
@@ -115,11 +125,7 @@ export default function HistPerfChart({ perfs, pbSeconds, color, days }: HistPer
       const hasPb = isFinite(pbSeconds)
       const pbY   = hasPb ? pbSeconds : minP
 
-      // Y scale: top = slowest + small margin, bottom = PB - spread/3 (PB at ~3/4 from top)
-      // spread from slowest in period down to PB; minimum 2% of PB to avoid degenerate scale
-      const spread   = Math.max(maxP - pbY, pbY * 0.02)
-      const chartMax = maxP + spread * 0.1
-      const chartMin = pbY - spread / 3
+      const { min: chartMin, max: chartMax, step: yStep } = computeYScale(pbY, maxP)
 
       const DAY_MS  = 86_400_000
       const rawXMin = Math.min(...pts.map(pt => pt.x))
@@ -128,8 +134,7 @@ export default function HistPerfChart({ perfs, pbSeconds, color, days }: HistPer
       const xMax    = rawXMin === rawXMax ? rawXMax + 15 * DAY_MS : rawXMax
       const useYears = !isFinite(days) || days > 400
       const xticks   = buildXTicks(xMin, xMax, useYears)
-      const yticks   = buildYTicks(chartMin, chartMax)
-      const pbLabel  = hasPb ? secsToTick(pbSeconds) : ''
+      const pbLabel  = hasPb ? fmtPbLabel(pbSeconds) : ''
 
       // Plugin: draw "PB X:XX" label above the dashed reference line
       const pbPlugin = hasPb ? {
@@ -216,16 +221,14 @@ export default function HistPerfChart({ perfs, pbSeconds, color, days }: HistPer
               },
             },
             y: {
-              min:     chartMin,
-              max:     chartMax,
-              grid:    { color: border },
-              afterBuildTicks: (scale: any) => {
-                scale.ticks = yticks.map(v => ({ value: v }))
-              },
+              min:  chartMin,
+              max:  chartMax,
+              grid: { color: border },
               ticks: {
                 color:    muted,
                 font:     { size: 10 },
-                callback: (value: any) => secsToTick(Number(value)),
+                stepSize: yStep,
+                callback: (value: any) => yTickLabel(Number(value), yStep),
               },
             },
           },

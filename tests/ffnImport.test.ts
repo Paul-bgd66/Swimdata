@@ -1,6 +1,8 @@
-import { parseFfn } from '../src/lib/ffnImport'
+import { parseFfn, type FfnPerf } from '../src/lib/ffnImport'
 import { readFileSync } from 'fs'
 import { join } from 'path'
+import { computeYScale } from '../src/lib/chartHelpers'
+import { parseTemps }    from '../src/lib/helpers'
 
 const sample = readFileSync(join(__dirname, 'fixtures/ffn-sample.txt'), 'utf-8')
 
@@ -69,6 +71,71 @@ ok('espaces: 200 NL date', nl200sp?.date, '2026-10-31')
 ok('espaces: 200 NL note', nl200sp?.note, '[NAT] ANGERS')
 const nl100sp = perfsSP.find(p => p.nage === 'crawl' && p.distance === 100 && p.temps === '53.74')
 ok('espaces: 100 NL date', nl100sp?.date, '2016-10-16')
+
+// ── computeYScale ─────────────────────────────────────────────────────────────
+
+function byDayBest(src: FfnPerf[], nage: string, distance: number, since = ''): Array<{ date: string; secs: number }> {
+  const filt = src.filter(p =>
+    p.nage === nage && p.distance === distance && p.bassin === 25 && (!since || p.date >= since)
+  )
+  const map = new Map<string, number>()
+  for (const p of filt) {
+    const s = parseTemps(p.temps)
+    if (!isFinite(s)) continue
+    if (!map.has(p.date) || s < map.get(p.date)!) map.set(p.date, s)
+  }
+  return [...map.entries()].sort(([a], [b]) => a < b ? -1 : 1).map(([date, secs]) => ({ date, secs }))
+}
+
+function allPb(src: FfnPerf[], nage: string, distance: number): number {
+  return Math.min(...src
+    .filter(p => p.nage === nage && p.distance === distance && p.bassin === 25)
+    .map(p => parseTemps(p.temps)).filter(isFinite))
+}
+
+// Vérifie step/min/max/nTicks ∈ [4,6]/min < pb en une passe
+function checkScale(label: string, sc: { min: number; max: number; step: number }, pb: number,
+                    expStep: number, expMin: number, expMax: number) {
+  ok(label + ' step',          sc.step, expStep)
+  ok(label + ' min',           sc.min,  expMin)
+  ok(label + ' max',           sc.max,  expMax)
+  const nTicks = Math.round((sc.max - sc.min) / sc.step) + 1
+  ok(label + ' nTicks ∈ [4,6]', nTicks >= 4 && nTicks <= 6, true)
+  ok(label + ' min < pb',       sc.min < pb,                 true)
+}
+
+// 400 NL 25m, "1 an" : 1 pt après dédup (3:41.20 le 29/10/2026 = pb) → cas symétrique
+const ys400_1y = byDayBest(perfs, 'crawl', 400, '2025-12-04')
+const pb400    = allPb(perfs, 'crawl', 400)
+const max400   = Math.max(...ys400_1y.map(p => p.secs))
+ok('computeYScale 400NL 1pt: 1 point dédupliqué',   ys400_1y.length, 1)
+checkScale('computeYScale 400NL 1pt:', computeYScale(pb400, max400), pb400, 2, 218, 224)
+
+// 200 NL 25m, "1 an" : 2 points proches (1:44.75 et 1:45.85)
+const ys200_1y = byDayBest(perfs, 'crawl', 200, '2025-12-04')
+const pb200    = allPb(perfs, 'crawl', 200)
+const max200   = Math.max(...ys200_1y.map(p => p.secs))
+ok('computeYScale 200NL 2pts: 2 points dédupliqués', ys200_1y.length, 2)
+checkScale('computeYScale 200NL 2pts:', computeYScale(pb200, max200), pb200, 1, 103, 107)
+
+// 100 NL 25m, "Tout" : gros écart (53.74 → 71.79 s)
+const ys100   = byDayBest(perfs, 'crawl', 100)
+const pb100   = allPb(perfs, 'crawl', 100)
+const max100  = Math.max(...ys100.map(p => p.secs))
+checkScale('computeYScale 100NL tout:', computeYScale(pb100, max100), pb100, 10, 40, 80)
+
+// 50 NL 25m, "Tout" : avec date dupliquée 14/03/2010 → 8 points dédupliqués
+const ys50    = byDayBest(perfs, 'crawl', 50)
+const pb50_   = allPb(perfs, 'crawl', 50)
+const max50_  = Math.max(...ys50.map(p => p.secs))
+ok('computeYScale 50NL tout: 8 points dédupliqués', ys50.length, 8)
+checkScale('computeYScale 50NL tout:', computeYScale(pb50_, max50_), pb50_, 5, 20, 45)
+
+// 1500 NL 25m, "Tout" : grandes valeurs (886.35 → 1069.50 s)
+const ys1500  = byDayBest(perfs, 'crawl', 1500)
+const pb1500  = allPb(perfs, 'crawl', 1500)
+const max1500 = Math.max(...ys1500.map(p => p.secs))
+checkScale('computeYScale 1500NL tout:', computeYScale(pb1500, max1500), pb1500, 90, 720, 1170)
 
 console.log(`\n${pass} passed, ${fail} failed`)
 if (fail > 0) process.exit(1)
