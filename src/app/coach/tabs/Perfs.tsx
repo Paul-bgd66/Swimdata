@@ -5,6 +5,7 @@ import { useCoach } from '@/lib/coach-context'
 import type { Perf, Nageur } from '@/lib/types'
 import { parseTemps, seasonStart, fmtDate, todayStr } from '@/lib/helpers'
 import { apiFetch } from '@/lib/api'
+import FfnImportModal from '@/components/ui/FfnImportModal'
 import styles from './perfs.module.css'
 
 const EPREUVES_25 = [
@@ -56,6 +57,7 @@ export default function Perfs() {
   const [openId,    setOpenId]    = useState<string | null>(null)
   const [hist,      setHist]      = useState<HistModal | null>(null)
   const [addM,      setAddM]      = useState<AddModal | null>(null)
+  const [ffnNageur, setFfnNageur] = useState<Nageur | null>(null)
   const [confirm,   setConfirm]   = useState<Confirm | null>(null)
 
   // Add perf form state
@@ -257,9 +259,14 @@ export default function Perfs() {
                     </tbody>
                   </table>
                 )}
-                <button className={styles.addPerfBtn} onClick={() => openAdd(n)}>
-                  + Ajouter une performance
-                </button>
+                <div style={{ display: 'flex', gap: 8, flexDirection: 'column' }}>
+                  <button className={styles.addPerfBtn} onClick={() => openAdd(n)}>
+                    + Ajouter une performance
+                  </button>
+                  <button className={styles.ffnBtn} onClick={() => setFfnNageur(n)}>
+                    Importer depuis la FFN
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -353,6 +360,21 @@ export default function Perfs() {
             </button>
           </div>
         </div>
+      )}
+
+      {/* ── FFN import modal ── */}
+      {ffnNageur && (
+        <FfnImportModal
+          nageurNom={nagNom(ffnNageur)}
+          existingPerfs={getNageurPerfs(ffnNageur)}
+          defaultBassin={bassin}
+          onImported={newPerfs => {
+            const key = nagNom(ffnNageur).toLowerCase()
+            setPerfsMap(prev => ({ ...prev, [key]: (prev[key] ?? []).concat(newPerfs) }))
+          }}
+          showToast={showToast}
+          onClose={() => setFfnNageur(null)}
+        />
       )}
 
       {/* ── Confirm modal ── */}

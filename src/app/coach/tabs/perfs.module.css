@@ -168,6 +168,21 @@
   border-color: var(--c1);
 }
 
+.ffnBtn {
+  width: 100%;
+  padding: 9px;
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-family: 'DM Sans', var(--font-dm), sans-serif;
+  font-weight: 600;
+  font-size: 0.82rem;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+.ffnBtn:hover { border-color: var(--c1); color: var(--c1); }
+
 /* ── Modal backdrop ── */
 .modalBk {
   position: fixed;
