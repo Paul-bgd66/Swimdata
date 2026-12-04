@@ -5,6 +5,7 @@ import styles from './performances.module.css'
 import { apiFetch } from '@/lib/api'
 import { parseTemps, seasonStart, fmtDate, todayStr } from '../lib/helpers'
 import type { Perf, SwimmerMeta } from '../lib/types'
+import FfnImportModal from '@/components/ui/FfnImportModal'
 
 // ── History perf chart ────────────────────────────────────────────────────────
 
@@ -125,6 +126,9 @@ export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, s
   const [apTemps, setApTemps] = useState('')
   const [apErr, setApErr] = useState('')
   const [apLoading, setApLoading] = useState(false)
+
+  // FFN import modal
+  const [ffnOpen, setFfnOpen] = useState(false)
 
   // Quick-add from history modal
   const [qaOpen,    setQaOpen]    = useState(false)
@@ -331,9 +335,12 @@ export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, s
         )}
       </div>
 
-      {/* ── Add button ── */}
+      {/* ── Buttons ── */}
       <button className={styles.addBtn} onClick={openAddModal}>
         + AJOUTER UNE PERF
+      </button>
+      <button className={styles.ffnBtn} onClick={() => setFfnOpen(true)}>
+        IMPORTER DEPUIS LA FFN
       </button>
 
       {/* ── History modal ── */}
@@ -452,6 +459,18 @@ export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, s
             </button>
           </div>
         </div>
+      )}
+
+      {/* ── FFN import modal ── */}
+      {ffnOpen && (
+        <FfnImportModal
+          nageurNom={swimmerNom}
+          existingPerfs={perfs}
+          defaultBassin={bassin}
+          onImported={newPerfs => onPerfsChange([...perfs, ...newPerfs])}
+          showToast={showToast}
+          onClose={() => setFfnOpen(false)}
+        />
       )}
 
       {/* ── Confirm modal ── */}

@@ -98,6 +98,23 @@
   opacity: 0.88;
 }
 
+.ffnBtn {
+  display: block;
+  width: 100%;
+  padding: 11px;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: 0.95rem;
+  letter-spacing: 1.5px;
+  cursor: pointer;
+  margin-top: 8px;
+  transition: border-color 0.15s, color 0.15s;
+}
+.ffnBtn:hover { border-color: var(--c1); color: var(--c1); }
+
 /* ── Modal overlay ── */
 .modalBk {
   position: fixed;
