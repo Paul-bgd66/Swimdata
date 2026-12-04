@@ -289,7 +289,7 @@ export default function Perfs() {
 
       {/* ── History modal ── */}
       {hist && (() => {
-        const tooFew = histPerfs.length < 2 && histPerfs.length < allHistPerfs.length && allHistPerfs.length >= 2
+        const tooFew = histPerfs.length === 0 && allHistPerfs.length > 0
         return (
           <div className={styles.modalBk} onClick={() => setHist(null)}>
             <div className={styles.modal} onClick={e => e.stopPropagation()}>
@@ -308,7 +308,7 @@ export default function Perfs() {
               {tooFew && (
                 <p className={styles.muted}>Pas assez de temps sur cette période.</p>
               )}
-              {!tooFew && histPerfs.length >= 2 && (() => {
+              {!tooFew && histPerfs.length >= 1 && (() => {
                 const chartPerfs = [...histPerfs].reverse()
                 const pbSeconds  = histPbPerf ? parseTemps(histPbPerf.temps) : Infinity
                 return <HistPerfChart perfs={chartPerfs} pbSeconds={pbSeconds} color={colors.ca} days={histPeriod} />

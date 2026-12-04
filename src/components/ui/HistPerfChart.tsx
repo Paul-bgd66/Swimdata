@@ -82,7 +82,7 @@ export default function HistPerfChart({ perfs, pbSeconds, color, days }: HistPer
   const chartRef  = useRef<any>(null)
 
   useEffect(() => {
-    if (!canvasRef.current || perfs.length < 2) return
+    if (!canvasRef.current || perfs.length < 1) return
     const el = canvasRef.current
     let destroyed = false
 
@@ -96,11 +96,17 @@ export default function HistPerfChart({ perfs, pbSeconds, color, days }: HistPer
       const border = cs.getPropertyValue('--border').trim() || '#e3e8f0'
       const card   = cs.getPropertyValue('--card').trim()   || '#fff'
 
-      // Filtered valid points
+      // Filtered valid points, deduplicated by day (keep best time per day)
       const valid = perfs.filter(p => parseTemps(p.temps) !== Infinity)
-      if (valid.length < 2) return
+      const byDay = new Map<string, Perf>()
+      for (const p of valid) {
+        const ex = byDay.get(p.date)
+        if (!ex || parseTemps(p.temps) < parseTemps(ex.temps)) byDay.set(p.date, p)
+      }
+      const pts0 = [...byDay.values()].sort((a, b) => a.date < b.date ? -1 : 1)
+      if (pts0.length < 1) return
 
-      const pts  = valid.map(p => ({ x: new Date(p.date).getTime(), y: parseTemps(p.temps) }))
+      const pts  = pts0.map(p => ({ x: new Date(p.date).getTime(), y: parseTemps(p.temps) }))
       const vals = pts.map(pt => pt.y)
       const minP = Math.min(...vals)
       const maxP = Math.max(...vals)
@@ -115,8 +121,11 @@ export default function HistPerfChart({ perfs, pbSeconds, color, days }: HistPer
       const chartMax = maxP + spread * 0.1
       const chartMin = pbY - spread / 3
 
-      const xMin     = Math.min(...pts.map(pt => pt.x))
-      const xMax     = Math.max(...pts.map(pt => pt.x))
+      const DAY_MS  = 86_400_000
+      const rawXMin = Math.min(...pts.map(pt => pt.x))
+      const rawXMax = Math.max(...pts.map(pt => pt.x))
+      const xMin    = rawXMin === rawXMax ? rawXMin - 15 * DAY_MS : rawXMin
+      const xMax    = rawXMin === rawXMax ? rawXMax + 15 * DAY_MS : rawXMax
       const useYears = !isFinite(days) || days > 400
       const xticks   = buildXTicks(xMin, xMax, useYears)
       const yticks   = buildYTicks(chartMin, chartMax)
@@ -181,7 +190,7 @@ export default function HistPerfChart({ perfs, pbSeconds, color, days }: HistPer
               callbacks: {
                 title: () => '',
                 label: (ctx: any) => {
-                  const p = valid[ctx.dataIndex]
+                  const p = pts0[ctx.dataIndex]
                   return p ? ` ${fmtDateLong(p.date)} — ${p.temps}` : ''
                 },
               },
@@ -232,7 +241,7 @@ export default function HistPerfChart({ perfs, pbSeconds, color, days }: HistPer
     }
   }, [perfs, pbSeconds, color, days])
 
-  if (perfs.length < 2) return null
+  if (perfs.length < 1) return null
   return (
     <div style={{ position: 'relative', height: 180, marginBottom: 12 }}>
       <canvas ref={canvasRef} />

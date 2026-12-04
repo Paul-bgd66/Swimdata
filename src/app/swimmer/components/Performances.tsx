@@ -305,7 +305,7 @@ export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, s
         const { pb, sb } = getBestPerfs(histModal.nage, histModal.distance)
         const chartPerfs = [...histPerfs].reverse()
         const pbSeconds  = histPbPerf ? parseTemps(histPbPerf.temps) : Infinity
-        const tooFew     = histPerfs.length < 2 && histPerfs.length < allHistPerfs.length && allHistPerfs.length >= 2
+        const tooFew     = histPerfs.length === 0 && allHistPerfs.length > 0
         return (
           <div className={styles.modalBk} onClick={closeHistModal}>
             <div className={styles.modal} onClick={e => e.stopPropagation()}>
@@ -321,7 +321,7 @@ export default function Performances({ perfs, swimmerNom, meta, onPerfsChange, s
               {tooFew && (
                 <div className={styles.empty}>Pas assez de temps sur cette période.</div>
               )}
-              {!tooFew && <HistPerfChart perfs={chartPerfs} pbSeconds={pbSeconds} color="var(--c1)" days={histPeriod} />}
+              {!tooFew && histPerfs.length >= 1 && <HistPerfChart perfs={chartPerfs} pbSeconds={pbSeconds} color="var(--c1)" days={histPeriod} />}
               {allHistPerfs.length === 0 ? (
                 <div className={styles.empty}>Aucune performance enregistrée.</div>
               ) : histPerfs.length === 0 && !tooFew ? (
