@@ -48,5 +48,27 @@ ok('total perfs (defaultBassin=50)', p50.length, 214)
 const nl50_in_p50 = p50.filter(p => p.nage === 'crawl' && p.distance === 50)
 ok('50 NL bassin reste 25 malgré defaultBassin=50', nl50_in_p50.every(p => p.bassin === 25), true)
 
+// ── Variante : sans lignes vides ──────────────────────────────────────────────
+
+const sampleNoBlank = sample.split('\n').filter(l => l.trim()).join('\n')
+const perfsNB = parseFfn(sampleNoBlank)
+ok('sans lignes vides: total', perfsNB.length, 214)
+const nl200nb = perfsNB.find(p => p.nage === 'crawl' && p.distance === 200 && p.temps === '1:44.75')
+ok('sans lignes vides: 200 NL date', nl200nb?.date, '2026-10-31')
+ok('sans lignes vides: 200 NL note', nl200nb?.note, '[NAT] ANGERS')
+const nl100nb = perfsNB.find(p => p.nage === 'crawl' && p.distance === 100 && p.temps === '53.74')
+ok('sans lignes vides: 100 NL date', nl100nb?.date, '2016-10-16')
+
+// ── Variante : espaces à la place des tabulations ─────────────────────────────
+
+const sampleSpaces = sample.replace(/\t/g, '    ')
+const perfsSP = parseFfn(sampleSpaces)
+ok('espaces (tabs→4sp): total', perfsSP.length, 214)
+const nl200sp = perfsSP.find(p => p.nage === 'crawl' && p.distance === 200 && p.temps === '1:44.75')
+ok('espaces: 200 NL date', nl200sp?.date, '2026-10-31')
+ok('espaces: 200 NL note', nl200sp?.note, '[NAT] ANGERS')
+const nl100sp = perfsSP.find(p => p.nage === 'crawl' && p.distance === 100 && p.temps === '53.74')
+ok('espaces: 100 NL date', nl100sp?.date, '2016-10-16')
+
 console.log(`\n${pass} passed, ${fail} failed`)
 if (fail > 0) process.exit(1)

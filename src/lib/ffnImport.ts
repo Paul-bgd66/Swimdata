@@ -24,15 +24,15 @@ function convertTime(ffnTime: string): string {
   return mins === 0 ? m[2] : `${mins}:${m[2]}`
 }
 
-// "16/10/2016" → "2016-10-16"
+// "16/10/2016..." → "2016-10-16" (matches dd/mm/yyyy at start, ignores remainder)
 function parseDmyDate(s: string): string | null {
-  const m = s.trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
+  const m = s.trim().match(/^(\d{2})\/(\d{2})\/(\d{4})/)
   if (!m) return null
   return `${m[3]}-${m[2]}-${m[1]}`
 }
 
-// perf line: "100 NL\t00:53.74\t(17 ans)\t1130 pts"
-const PERF_RE = /^(\d+)\s+(NL|Dos|Bra\.|Pap\.|4\s*N\.)\t(\d{2}:\d{2}\.\d{2})\t\(\d+\s+ans?\)\t\d+\s+pts/
+// perf line: "100 NL\t00:53.74\t(17 ans)\t1130 pts"  (tabs or spaces as separator)
+const PERF_RE = /^(\d+)\s+(NL|Dos|Bra\.|Pap\.|4\s*N\.)\s+(\d{2}:\d{2}\.\d{2})\s+\(\d+\s+ans?\)\s+\d+\s+pts/
 
 // section header: "100 Nage Libre Messieurs", "200 Dos Dames", …
 const HEADER_RE = /^\d+\s+.+\s+(Messieurs|Dames)$/
@@ -40,14 +40,19 @@ const HEADER_RE = /^\d+\s+.+\s+(Messieurs|Dames)$/
 // bassin line: "Bassin : 25 mètres" / "Bassin : 50 mètres"
 const BASSIN_RE = /Bassin\s*:\s*(25|50)\s*m/i
 
-// date line: "16/10/2016\t[DEP]\t\tCN ANTIBES"  (fields split by \t)
-function parseDateLine(line: string): { date: string; level: string } | null {
-  const parts = line.split('\t')
-  const isoDate = parseDmyDate(parts[0] ?? '')
-  if (!isoDate) return null
-  const level = (parts[1] ?? '').trim()
-  return { date: isoDate, level }
-}
+// country code like (FRA), (ESP), (GBR), …
+const COUNTRY_CODE_RE = /^\([A-Z]{2,3}\)$/
+
+const KNOWN_COUNTRIES = new Set([
+  'FRANCE', 'ESPAGNE', 'ALLEMAGNE', 'ITALIE', 'GRANDE-BRETAGNE',
+  'PORTUGAL', 'BELGIQUE', 'SUISSE', 'PAYS-BAS', 'ETATS-UNIS',
+  'AUSTRALIE', 'JAPON', 'CHINE', 'BRESIL', 'RUSSIE', 'CANADA',
+  'AUTRICHE', 'HONGRIE', 'POLOGNE', 'ROUMANIE', 'UKRAINE',
+  'REPUBLIQUE TCHEQUE', 'SLOVAQUIE', 'SLOVENIE', 'CROATIE',
+  'IRLANDE', 'DANEMARK', 'SUEDE', 'NORVEGE', 'FINLANDE',
+  'TURQUIE', 'ISRAEL', 'AFRIQUE DU SUD', 'MAROC', 'TUNISIE',
+  'ALGERIE', 'ARGENTINE', 'MEXIQUE', 'CUBA',
+])
 
 export function parseFfn(text: string, defaultBassin: 25 | 50 = 25): FfnPerf[] {
   const lines = text.split(/\r?\n/)
@@ -79,12 +84,32 @@ export function parseFfn(text: string, defaultBassin: 25 | 50 = 25): FfnPerf[] {
       const temps    = convertTime(perfMatch[3])
 
       if (nage) {
-        const city       = (lines[i + 1] ?? '').trim()
-        const dateResult = parseDateLine(lines[i + 6] ?? '')
-        if (dateResult) {
-          const note = [dateResult.level, city].filter(Boolean).join(' ')
-          result.push({ nage, distance, bassin: currentBassin, temps, date: dateResult.date, note })
-          i += 7
+        let city    = ''
+        let date    = ''
+        let level   = ''
+        let advance = i + 1
+
+        for (let j = i + 1; j <= i + 10 && j < lines.length; j++) {
+          const t = lines[j].trim()
+          if (PERF_RE.test(lines[j]) || HEADER_RE.test(t) || BASSIN_RE.test(t)) break
+          if (!t) continue
+          if (!date) {
+            const isoDate = parseDmyDate(t)
+            if (isoDate) {
+              date  = isoDate
+              const lm = t.match(/\[([A-Z]+)\]/)
+              level = lm ? `[${lm[1]}]` : ''
+              advance = j + 1
+              break
+            }
+          }
+          if (!city && !COUNTRY_CODE_RE.test(t) && !KNOWN_COUNTRIES.has(t)) city = t
+        }
+
+        if (date) {
+          const note = [level, city].filter(Boolean).join(' ')
+          result.push({ nage, distance, bassin: currentBassin, temps, date, note })
+          i = advance
           continue
         }
       }
